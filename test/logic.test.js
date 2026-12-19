@@ -91,6 +91,19 @@ ok('why text', () => {
   assert.deepStrictEqual(w, ['comedy', 'romance']);
 });
 
+ok('fuzzy title matching', () => {
+  assert.strictEqual(L.titleSim('attack on titian', 'Attack on Titan') > 0.9, true);
+  assert.strictEqual(L.titleSim('attack on titian', 'Attack on Titan Season 2') < 0.72, true);
+  const terms = L.fallbackTerms('attack on titian');
+  assert(terms.includes('attack on'));
+  const hit = L.bestTitleMatch('attack on titian', [
+    { id: 1, title: { english: 'Attack on Titan', romaji: 'Shingeki no Kyojin' }, synonyms: ['AoT'] },
+    { id: 2, title: { english: 'Attack on Titan Season 2', romaji: 'Shingeki no Kyojin Season 2' } },
+  ]);
+  assert.strictEqual(hit.media.id, 1);
+  assert.strictEqual(L.bestTitleMatch('zzzz qqqq', [{ id: 1, title: { english: 'Attack on Titan' } }]), null);
+});
+
 (async () => {
   // live smoke: the generated queries must be accepted by anilist
   const post = async (q) => {
@@ -120,5 +133,25 @@ ok('why text', () => {
   assert(recs.length > 0);
   console.log('live like frieren ->', recs.slice(0, 3).map(m => m.title.romaji).join(' | '));
   n++;
+  // a typo'd "like" title should still find the real show
+  for (const typo of ['attack on titian', 'attak on titan', 'frierin']) {
+    let best = null;
+    for (const term of L.fallbackTerms(typo).slice(0, 5)) {
+      const d = await post(L.buildTitleSearch(term));
+      if (d.errors) throw new Error(term + ' -> ' + JSON.stringify(d.errors));
+      const m = L.bestTitleMatch(typo, d.data.Page.media);
+      if (m && (!best || m.score > best.score)) best = m;
+      if (best && best.score >= 0.9) break;
+    }
+    if (!best || best.score < 0.8) {
+      const d = await post(L.buildPopularTitles());
+      if (d.errors) throw new Error(JSON.stringify(d.errors));
+      const m = L.bestTitleMatch(typo, L.popularList(d.data), 0.78);
+      if (m && (!best || m.score > best.score)) best = m;
+    }
+    assert(best, 'typo fallback found nothing for ' + typo);
+    console.log('live typo', JSON.stringify(typo), '->', best.media.title.english || best.media.title.romaji, best.score.toFixed(2));
+    n++;
+  }
   console.log('\n' + n + ' checks passed');
 })().catch(e => { console.error('FAIL', e); process.exit(1); });

@@ -187,6 +187,89 @@
     };
   }
 
+  // fuzzier title matching for the "like X" box: people type "attack on titian",
+  // anilist's own search only wants real words, so we try shorter pieces and
+  // spell-check the results ourselves.
+  function normTitle(s) {
+    return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+  function lev(a, b) {
+    if (a === b) return 0;
+    if (!a.length) return b.length;
+    if (!b.length) return a.length;
+    let prev = [];
+    for (let j = 0; j <= b.length; j++) prev[j] = j;
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i];
+      for (let j = 1; j <= b.length; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      }
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+  function titleSim(query, candidate) {
+    const q = normTitle(query), c = normTitle(candidate);
+    if (!q || !c) return 0;
+    if (q === c) return 1;
+    let s = 1 - lev(q, c) / Math.max(q.length, c.length);
+    if (c.indexOf(q) === 0) s = Math.max(s, 0.9);
+    // a single-word ask ("frierin") can match one word inside a longer title
+    // ("Sousou no Frieren", "Frieren: Beyond Journey's End")
+    if (q.indexOf(' ') === -1) {
+      c.split(' ').forEach(function (w) { if (w.length >= 3) s = Math.max(s, 1 - lev(q, w) / Math.max(q.length, w.length)); });
+    }
+    return s;
+  }
+  function fallbackTerms(title) {
+    const words = normTitle(title).split(' ').filter(Boolean);
+    const out = [];
+    function add(t) { t = t.replace(/\s+/g, ' ').trim(); if (t.length >= 3 && out.indexOf(t) === -1) out.push(t); }
+    const n = words.length;
+    if (n > 1) {
+      // drop one word at a time, later words first ("attack on titian" -> "attack on")
+      for (let i = n - 1; i >= 0; i--) add(words.filter(function (_, j) { return j !== i; }).join(' '));
+      add(words.slice(0, Math.max(1, Math.ceil(n / 2))).join(' '));
+      add(words[0]);
+    }
+    const longest = words.slice().sort(function (a, b) { return b.length - a.length; })[0];
+    if (longest) add(longest);
+    return out;
+  }
+  function bestTitleMatch(query, list, minScore) {
+    minScore = minScore == null ? 0.72 : minScore;
+    let best = null;
+    (list || []).forEach(function (m) {
+      if (!m || !m.title) return;
+      const titles = [m.title.english, m.title.romaji, m.title.native].concat(m.synonyms || []).filter(Boolean);
+      titles.forEach(function (t) {
+        const s = titleSim(query, t);
+        if (s >= minScore && (!best || s > best.score)) best = { media: m, score: s, matchedOn: t };
+      });
+    });
+    return best;
+  }
+
+  function buildTitleSearch(term) {
+    return {
+      query: 'query($search: String){ Page(perPage: 25) { media(search: $search, type: ANIME, isAdult: false, sort: [POPULARITY_DESC]) { id title { romaji english native } synonyms popularity } } }',
+      variables: { search: term },
+    };
+  }
+
+  // no search term -> the most popular anime, used as a spelling net for one-word typos
+  function buildPopularTitles() {
+    const blk = 'media(type: ANIME, isAdult: false, sort: [POPULARITY_DESC]) { id title { romaji english native } synonyms popularity }';
+    return {
+      query: 'query{ p1: Page(page: 1, perPage: 50) { ' + blk + ' } p2: Page(page: 2, perPage: 50) { ' + blk + ' } }',
+      variables: {},
+    };
+  }
+  function popularList(data) {
+    if (!data) return [];
+    return ((data.p1 && data.p1.media) || []).concat((data.p2 && data.p2.media) || []);
+  }
+
   function buildRecsQuery(id) {
     return {
       query: 'query($id: Int!){ Media(id: $id) { recommendations(perPage: 25, sort: RATING_DESC) { nodes { rating mediaRecommendation { ' + FIELDS + ' isAdult } } } } }',
@@ -260,7 +343,7 @@
     return bits.slice(0, 3);
   }
 
-  const api = { parseQuery: parseQuery, hasFilters: hasFilters, buildPageQuery: buildPageQuery, buildLikeSearch: buildLikeSearch, buildRecsQuery: buildRecsQuery, rankMedia: rankMedia, cleanDescription: cleanDescription, whyText: whyText, FIELDS: FIELDS };
+  const api = { parseQuery: parseQuery, hasFilters: hasFilters, buildPageQuery: buildPageQuery, buildLikeSearch: buildLikeSearch, buildTitleSearch: buildTitleSearch, buildPopularTitles: buildPopularTitles, popularList: popularList, buildRecsQuery: buildRecsQuery, rankMedia: rankMedia, cleanDescription: cleanDescription, whyText: whyText, FIELDS: FIELDS, normTitle: normTitle, lev: lev, titleSim: titleSim, fallbackTerms: fallbackTerms, bestTitleMatch: bestTitleMatch };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.AnimeLogic = api;
 })(typeof window !== 'undefined' ? window : globalThis);

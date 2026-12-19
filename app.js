@@ -104,6 +104,33 @@
     statusEl.className = 'status' + (isErr ? ' err' : '');
   }
 
+  // exact anilist search first; if that misses (usually a typo like "titian"),
+  // try shorter pieces of the title and pick the closest real title ourselves.
+  async function findLikedTitle(term) {
+    let found = null;
+    try { found = await gql(L.buildLikeSearch(term)); } catch (e) { found = null; }
+    if (found && found.Media && found.Media.id) return { media: found.Media, corrected: false };
+    let best = null;
+    const terms = L.fallbackTerms(term).slice(0, 5);
+    for (let i = 0; i < terms.length; i++) {
+      let d = null;
+      try { d = await gql(L.buildTitleSearch(terms[i])); } catch (e) { d = null; }
+      const list = (d && d.Page && d.Page.media) || [];
+      const m = L.bestTitleMatch(term, list);
+      if (m && (!best || m.score > best.score)) best = m;
+      if (best && best.score >= 0.9) break;
+    }
+    // still nothing (a one-word typo like "frierin"): spell-check against the popular pile
+    if (!best || best.score < 0.8) {
+      try {
+        const d = await gql(L.buildPopularTitles());
+        const m = L.bestTitleMatch(term, L.popularList(d), 0.78);
+        if (m && (!best || m.score > best.score)) best = m;
+      } catch (e) { /* keep whatever we had */ }
+    }
+    return best ? { media: best.media, corrected: true } : null;
+  }
+
   async function run(text) {
     if (busy) return;
     const q = String(text || '').trim();
@@ -121,18 +148,20 @@
       let headline = '';
 
       if (p.like) {
-        const found = await gql(L.buildLikeSearch(p.like));
-        if (!found.Media || !found.Media.id) {
+        const hit = await findLikedTitle(p.like);
+        if (!hit) {
           setStatus('could not find an anime called "' + p.like + '". try the english or romaji name', true);
           return;
         }
-        const recs = await gql(L.buildRecsQuery(found.Media.id));
-        const named = found.Media.title.english || found.Media.title.romaji;
+        const liked = hit.media;
+        const recs = await gql(L.buildRecsQuery(liked.id));
+        const named = titleOf(liked);
         const nodes = (recs.Media.recommendations.nodes || [])
-          .filter(function (n) { return n.mediaRecommendation && n.mediaRecommendation.id !== found.Media.id && !n.mediaRecommendation.isAdult; })
+          .filter(function (n) { return n.mediaRecommendation && n.mediaRecommendation.id !== liked.id && !n.mediaRecommendation.isAdult; })
           .map(function (n) { return n.mediaRecommendation; });
         list = L.rankMedia(p, nodes, Math.random);
-        headline = 'people who watched ' + named + ' also liked these';
+        const fix = hit.corrected ? ' (read "' + p.like + '" as ' + named + ')' : '';
+        headline = 'people who watched ' + named + ' also liked these' + fix;
         if (!list.length) {
           setStatus('nothing close to "' + p.like + '" came back. try another title', true);
           return;
