@@ -15,16 +15,22 @@
 
   const START_CHIPS = ['spill the tea ☕', 'short funny romance', 'anime about a girl who becomes a demon slayer', 'like frieren'];
   const PICK_CHIPS = ['another one', 'spill the tea ☕', 'why that one', 'funnier'];
-  const MOCHI_MINI = '<svg viewBox="0 0 120 120" aria-hidden="true">' +
-    '<path class="m-arm m-arm-l" d="M22 68 q-12 -10 -3 -18 q10 4 14 14 z" fill="#fff3f8" stroke="#2a3270" stroke-width="3" stroke-linejoin="round"/>' +
-    '<path class="m-arm m-arm-r" d="M98 68 q12 -10 3 -18 q-10 4 -14 14 z" fill="#fff3f8" stroke="#2a3270" stroke-width="3" stroke-linejoin="round"/>' +
-    '<path class="m-leaf" d="M59 28 q2 -15 15 -19 q0 13 -9 20 z" fill="#7fe0b0" stroke="#2a3270" stroke-width="3" stroke-linejoin="round"/>' +
-    '<circle cx="60" cy="64" r="37" fill="#fff3f8" stroke="#2a3270" stroke-width="3"/>' +
-    '<ellipse cx="37" cy="73" rx="6" ry="3.5" fill="#ffb3c7" opacity="0.9"/>' +
-    '<ellipse cx="83" cy="73" rx="6" ry="3.5" fill="#ffb3c7" opacity="0.9"/>' +
-    '<g class="m-eye"><circle cx="46" cy="62" r="5.2" fill="#1b2250"/><circle cx="74" cy="62" r="5.2" fill="#1b2250"/><circle cx="47.8" cy="60" r="1.8" fill="#ffffff"/><circle cx="75.8" cy="60" r="1.8" fill="#ffffff"/></g>' +
-    '<path d="M52 73 q8 8 16 0" fill="none" stroke="#1b2250" stroke-width="2.6" stroke-linecap="round"/>' +
-    '<path class="m-spark" d="M90 30 l2.4 5.2 5.6 0.6 -4.2 3.8 1.2 5.6 -5 -2.9 -5 2.9 1.2 -5.6 -4.2 -3.8 5.6 -0.6 z" fill="#ffd166"/>' +
+  const MOCHI_SVG = '<svg viewBox="0 0 140 180" aria-hidden="true">' +
+    '<ellipse cx="70" cy="170" rx="30" ry="6" fill="rgba(0,0,0,0.28)"/>' +
+    '<g class="m-leg m-leg-l"><path d="M57 134 L57 154" stroke="#2a3270" stroke-width="6" stroke-linecap="round"/><ellipse cx="53" cy="159" rx="12" ry="6.5" fill="#7fe0b0" stroke="#2a3270" stroke-width="3"/></g>' +
+    '<g class="m-leg m-leg-r"><path d="M83 134 L83 154" stroke="#2a3270" stroke-width="6" stroke-linecap="round"/><ellipse cx="87" cy="159" rx="12" ry="6.5" fill="#7fe0b0" stroke="#2a3270" stroke-width="3"/></g>' +
+    '<g class="m-arm m-arm-l"><path d="M36 96 q-18 10 -18 28" fill="none" stroke="#2a3270" stroke-width="8" stroke-linecap="round"/><circle cx="18" cy="126" r="8" fill="#fff3f8" stroke="#2a3270" stroke-width="3"/></g>' +
+    '<g class="m-arm m-arm-r"><path d="M104 96 q18 -6 22 -26" fill="none" stroke="#2a3270" stroke-width="8" stroke-linecap="round"/><circle cx="127" cy="68" r="8" fill="#fff3f8" stroke="#2a3270" stroke-width="3"/></g>' +
+    '<path class="m-leaf m-leaf2" d="M69 56 q-4 -14 -16 -18 q0 12 10 22 z" fill="#9bf0c8" stroke="#2a3270" stroke-width="3" stroke-linejoin="round"/>' +
+    '<path class="m-leaf" d="M69 54 q0 -18 18 -26 q4 16 -10 28 z" fill="#7fe0b0" stroke="#2a3270" stroke-width="3" stroke-linejoin="round"/>' +
+    '<path class="m-body" d="M70 50 C 97 50 110 73 110 97 C 110 123 93 142 70 142 C 47 142 30 123 30 97 C 30 73 43 50 70 50 Z" fill="#fff3f8" stroke="#2a3270" stroke-width="3.2"/>' +
+    '<ellipse cx="70" cy="118" rx="19" ry="15" fill="#ffe4ef"/>' +
+    '<ellipse cx="49" cy="96" rx="6.5" ry="3.8" fill="#ffb3c7" opacity="0.9"/>' +
+    '<ellipse cx="91" cy="96" rx="6.5" ry="3.8" fill="#ffb3c7" opacity="0.9"/>' +
+    '<g class="m-eye"><circle cx="56" cy="86" r="6" fill="#1b2250"/><circle cx="84" cy="86" r="6" fill="#1b2250"/><circle cx="58" cy="83.6" r="2.1" fill="#ffffff"/><circle cx="86" cy="83.6" r="2.1" fill="#ffffff"/></g>' +
+    '<path class="m-mouth" d="M62 99 q8 8 16 0" fill="none" stroke="#1b2250" stroke-width="2.8" stroke-linecap="round"/>' +
+    '<path class="m-spark" d="M116 28 l2.6 5.6 6 0.7 -4.5 4 1.3 6 -5.4 -3.1 -5.4 3.1 1.3 -6 -4.5 -4 6 -0.7 z" fill="#ffd166"/>' +
+    '<path class="m-spark m-spark2" d="M22 48 l1.8 3.8 4 0.5 -3 2.7 0.9 4 -3.7 -2.1 -3.7 2.1 0.9 -4 -3 -2.7 4 -0.5 z" fill="#ffd166"/>' +
     '</svg>';
   const MOOD_EMOJI = ['✨', '😌', '👀', '🍿', '🌙', '🔥', '🫶', '🎐'];
 
@@ -128,7 +134,7 @@
     const pfp = document.createElement('span');
     pfp.className = 'pfp';
     pfp.setAttribute('aria-hidden', 'true');
-    pfp.innerHTML = MOCHI_MINI;
+    pfp.innerHTML = MOCHI_SVG;
     const b = document.createElement('div');
     b.className = 'bubble';
     if (text) {
@@ -189,7 +195,7 @@
     const pfp = document.createElement('span');
     pfp.className = 'pfp';
     pfp.setAttribute('aria-hidden', 'true');
-    pfp.innerHTML = MOCHI_MINI;
+    pfp.innerHTML = MOCHI_SVG;
     const b = document.createElement('div');
     b.className = 'bubble detail';
     const cover = m.coverImage && m.coverImage.large;
@@ -234,7 +240,7 @@
   function addTyping() {
     const wrap = document.createElement('div');
     wrap.className = 'msg bot typing';
-    wrap.innerHTML = '<span class="pfp" aria-hidden="true">' + MOCHI_MINI + '</span><div class="bubble"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>';
+    wrap.innerHTML = '<span class="pfp" aria-hidden="true">' + MOCHI_SVG + '</span><div class="bubble"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>';
     chatEl.appendChild(wrap);
     scrollEnd();
     return wrap;
@@ -661,14 +667,19 @@
   const skipIntro = document.getElementById('skipIntro');
   const introDots = document.getElementById('introDots');
   const appEl = document.querySelector('.app');
+  const introMochi = document.getElementById('introMochi');
+  const avatarEl = document.getElementById('avatar');
+  if (introMochi) introMochi.innerHTML = MOCHI_SVG;
+  if (avatarEl) avatarEl.innerHTML = MOCHI_SVG;
   const SCENES = [
-    { text: 'a tiny spirit fell out of a tv screen 🍡', btn: 'next' },
-    { text: 'now it hops between anime universes, sipping tea with the locals ☕', btn: 'next' },
-    { text: 'one night it picks a human to share the tea with…', btn: 'next' },
-    { text: 'you. ⚡ you just got the power to open any anime world.', btn: 'start chatting', power: true },
+    { text: 'a tiny spirit falls out of a tv screen 🍡', btn: 'next' },
+    { text: 'it lands in a universe of cherry blossoms and neon lights 🌸', btn: 'next' },
+    { text: 'it hops from world to world, trading tea for gossip ☕', btn: 'next' },
+    { text: 'one night it spots a human staring at a glowing screen…', btn: 'next' },
+    { text: 'so it walks over, waves, and shares a sip of tea with you 🍵', btn: 'next' },
+    { text: 'you drink it. ⚡ you just got the power to open any anime world.', btn: 'start chatting', power: true },
   ];
   let introStep = 0;
-  let introTimer = null;
   let introOver = false;
 
   function showScene(i) {
@@ -688,7 +699,6 @@
   function finishIntro() {
     if (introOver) return;
     introOver = true;
-    if (introTimer) { clearTimeout(introTimer); introTimer = null; }
     introEl.classList.add('done');
     appEl.removeAttribute('aria-hidden');
     try { introEl.setAttribute('inert', ''); } catch (e) {}
@@ -697,30 +707,18 @@
     try { box.focus(); } catch (e) {}
   }
 
+  // story only moves when the person taps, never on its own
   function advanceIntro() {
     if (introOver) return;
-    if (introTimer) { clearTimeout(introTimer); introTimer = null; }
     if (introStep >= SCENES.length - 1) { finishIntro(); return; }
     showScene(introStep + 1);
-    if (introStep < SCENES.length - 1) {
-      introTimer = setTimeout(advanceIntro, 2700);
-    } else {
-      introTimer = setTimeout(finishIntro, 3800);
-    }
   }
 
   if (introEl) {
     appEl.setAttribute('aria-hidden', 'true');
-    const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     introNext.addEventListener('click', advanceIntro);
     skipIntro.addEventListener('click', finishIntro);
-    if (calm) {
-      showScene(SCENES.length - 1);
-      introTimer = setTimeout(finishIntro, 4500);
-    } else {
-      showScene(0);
-      introTimer = setTimeout(advanceIntro, 2600);
-    }
+    showScene(0);
   } else {
     greet(true);
     try { box.focus(); } catch (e) {}
