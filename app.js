@@ -15,7 +15,17 @@
 
   const START_CHIPS = ['spill the tea ☕', 'short funny romance', 'anime about a girl who becomes a demon slayer', 'like frieren'];
   const PICK_CHIPS = ['another one', 'spill the tea ☕', 'why that one', 'funnier'];
-  const PFP = '🍡';
+  const MOCHI_MINI = '<svg viewBox="0 0 120 120" aria-hidden="true">' +
+    '<path class="m-arm m-arm-l" d="M22 68 q-12 -10 -3 -18 q10 4 14 14 z" fill="#fff3f8" stroke="#2a3270" stroke-width="3" stroke-linejoin="round"/>' +
+    '<path class="m-arm m-arm-r" d="M98 68 q12 -10 3 -18 q-10 4 -14 14 z" fill="#fff3f8" stroke="#2a3270" stroke-width="3" stroke-linejoin="round"/>' +
+    '<path class="m-leaf" d="M59 28 q2 -15 15 -19 q0 13 -9 20 z" fill="#7fe0b0" stroke="#2a3270" stroke-width="3" stroke-linejoin="round"/>' +
+    '<circle cx="60" cy="64" r="37" fill="#fff3f8" stroke="#2a3270" stroke-width="3"/>' +
+    '<ellipse cx="37" cy="73" rx="6" ry="3.5" fill="#ffb3c7" opacity="0.9"/>' +
+    '<ellipse cx="83" cy="73" rx="6" ry="3.5" fill="#ffb3c7" opacity="0.9"/>' +
+    '<g class="m-eye"><circle cx="46" cy="62" r="5.2" fill="#1b2250"/><circle cx="74" cy="62" r="5.2" fill="#1b2250"/><circle cx="47.8" cy="60" r="1.8" fill="#ffffff"/><circle cx="75.8" cy="60" r="1.8" fill="#ffffff"/></g>' +
+    '<path d="M52 73 q8 8 16 0" fill="none" stroke="#1b2250" stroke-width="2.6" stroke-linecap="round"/>' +
+    '<path class="m-spark" d="M90 30 l2.4 5.2 5.6 0.6 -4.2 3.8 1.2 5.6 -5 -2.9 -5 2.9 1.2 -5.6 -4.2 -3.8 5.6 -0.6 z" fill="#ffd166"/>' +
+    '</svg>';
   const MOOD_EMOJI = ['✨', '😌', '👀', '🍿', '🌙', '🔥', '🫶', '🎐'];
 
   const S = {
@@ -118,7 +128,7 @@
     const pfp = document.createElement('span');
     pfp.className = 'pfp';
     pfp.setAttribute('aria-hidden', 'true');
-    pfp.textContent = PFP;
+    pfp.innerHTML = MOCHI_MINI;
     const b = document.createElement('div');
     b.className = 'bubble';
     if (text) {
@@ -179,7 +189,7 @@
     const pfp = document.createElement('span');
     pfp.className = 'pfp';
     pfp.setAttribute('aria-hidden', 'true');
-    pfp.textContent = PFP;
+    pfp.innerHTML = MOCHI_MINI;
     const b = document.createElement('div');
     b.className = 'bubble detail';
     const cover = m.coverImage && m.coverImage.large;
@@ -224,7 +234,7 @@
   function addTyping() {
     const wrap = document.createElement('div');
     wrap.className = 'msg bot typing';
-    wrap.innerHTML = '<span class="pfp" aria-hidden="true">' + PFP + '</span><div class="bubble"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>';
+    wrap.innerHTML = '<span class="pfp" aria-hidden="true">' + MOCHI_MINI + '</span><div class="bubble"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>';
     chatEl.appendChild(wrap);
     scrollEnd();
     return wrap;
@@ -563,8 +573,12 @@
     }
   }
 
-  function greet() {
-    addBot("heyy 👋 i'm mochi, a little spirit who fell out of a tv screen and now hops between anime universes. i sip tea with the locals and come back with gossip + what to watch.\nsay \"spill the tea\" if you want the gossip ☕, or tell me a mood like \"short funny romance\" and i'll pitch you one.");
+  function greet(unlocked) {
+    if (unlocked) {
+      addBot("power unlocked ⚡ you can talk to me now.\n\ni'm mochi 🍡 a little spirit who hops between anime universes, sips tea with the locals and brings back gossip + what to watch.\nsay \"spill the tea\" for gossip ☕, or tell me a mood like \"short funny romance\" and i'll pitch you one pick at a time.");
+    } else {
+      addBot("heyy 👋 i'm mochi, a little spirit who fell out of a tv screen and now hops between anime universes. i sip tea with the locals and come back with gossip + what to watch.\nsay \"spill the tea\" if you want the gossip ☕, or tell me a mood like \"short funny romance\" and i'll pitch you one.");
+    }
     setChips(START_CHIPS);
   }
 
@@ -639,6 +653,76 @@
   });
   freshBtn.addEventListener('click', freshChat);
 
-  greet();
-  try { box.focus(); } catch (e) {}
+  // ---------- intro: mochi's tiny story, then the chat opens ----------
+  const introEl = document.getElementById('intro');
+  const sceneText = document.getElementById('sceneText');
+  const powerCard = document.getElementById('powerCard');
+  const introNext = document.getElementById('introNext');
+  const skipIntro = document.getElementById('skipIntro');
+  const introDots = document.getElementById('introDots');
+  const appEl = document.querySelector('.app');
+  const SCENES = [
+    { text: 'a tiny spirit fell out of a tv screen 🍡', btn: 'next' },
+    { text: 'now it hops between anime universes, sipping tea with the locals ☕', btn: 'next' },
+    { text: 'one night it picks a human to share the tea with…', btn: 'next' },
+    { text: 'you. ⚡ you just got the power to open any anime world.', btn: 'start chatting', power: true },
+  ];
+  let introStep = 0;
+  let introTimer = null;
+  let introOver = false;
+
+  function showScene(i) {
+    introStep = i;
+    introEl.setAttribute('data-scene', String(i));
+    sceneText.textContent = SCENES[i].text;
+    sceneText.style.animation = 'none';
+    void sceneText.offsetWidth;
+    sceneText.style.animation = '';
+    powerCard.hidden = !SCENES[i].power;
+    introNext.textContent = SCENES[i].btn;
+    Array.prototype.forEach.call(introDots.children, function (d, j) {
+      d.className = j === i ? 'on' : '';
+    });
+  }
+
+  function finishIntro() {
+    if (introOver) return;
+    introOver = true;
+    if (introTimer) { clearTimeout(introTimer); introTimer = null; }
+    introEl.classList.add('done');
+    appEl.removeAttribute('aria-hidden');
+    try { introEl.setAttribute('inert', ''); } catch (e) {}
+    setTimeout(function () { if (introEl && introEl.parentNode) introEl.parentNode.removeChild(introEl); }, 500);
+    greet(true);
+    try { box.focus(); } catch (e) {}
+  }
+
+  function advanceIntro() {
+    if (introOver) return;
+    if (introTimer) { clearTimeout(introTimer); introTimer = null; }
+    if (introStep >= SCENES.length - 1) { finishIntro(); return; }
+    showScene(introStep + 1);
+    if (introStep < SCENES.length - 1) {
+      introTimer = setTimeout(advanceIntro, 2700);
+    } else {
+      introTimer = setTimeout(finishIntro, 3800);
+    }
+  }
+
+  if (introEl) {
+    appEl.setAttribute('aria-hidden', 'true');
+    const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    introNext.addEventListener('click', advanceIntro);
+    skipIntro.addEventListener('click', finishIntro);
+    if (calm) {
+      showScene(SCENES.length - 1);
+      introTimer = setTimeout(finishIntro, 4500);
+    } else {
+      showScene(0);
+      introTimer = setTimeout(advanceIntro, 2600);
+    }
+  } else {
+    greet(true);
+    try { box.focus(); } catch (e) {}
+  }
 })();

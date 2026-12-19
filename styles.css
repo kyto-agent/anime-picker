@@ -165,7 +165,7 @@ button, input { font: inherit; }
   padding: 11px 15px; background: var(--canvas);
   border: 1px solid var(--line); border-radius: 999px; outline: none;
 }
-#say::placeholder { color: #6b7280; }
+#say::placeholder { color: #596273; }
 #say:focus { border-color: var(--brand); background: var(--surface); }
 #sendBtn {
   flex: 0 0 auto; font-size: 14px; font-weight: 700; cursor: pointer;
@@ -193,4 +193,139 @@ button, input { font: inherit; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
   .chat { scroll-behavior: auto; }
+}
+
+/* ---------- intro: mochi's tiny story ---------- */
+.intro {
+  position: fixed; inset: 0; z-index: 60;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 18px; padding: 24px 18px 28px;
+  background: radial-gradient(120% 80% at 50% 18%, #1c2550 0%, #0d1226 62%, #090d1c 100%);
+  color: #f2f5ff; overflow: hidden;
+  transition: opacity 0.45s ease, visibility 0.45s ease;
+}
+.intro.done { opacity: 0; visibility: hidden; pointer-events: none; }
+.skip {
+  position: absolute; top: 14px; right: 14px; z-index: 3;
+  font-size: 12.5px; font-weight: 600; color: #d7defe; cursor: pointer;
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 999px; padding: 7px 13px;
+}
+.skip:hover { background: rgba(255, 255, 255, 0.18); }
+.skip:focus-visible, .intro-btn:focus-visible { outline: 2px solid #ffd166; outline-offset: 2px; }
+
+.intro-sky { position: relative; width: min(100%, 420px); height: 250px; flex: 0 0 auto; }
+.star { position: absolute; width: 4px; height: 4px; border-radius: 50%; background: #d3dcff; opacity: 0.7; animation: twinkle 2.4s infinite ease-in-out; }
+.s1 { top: 12%; left: 8%; animation-delay: 0.1s; }
+.s2 { top: 28%; right: 6%; width: 3px; height: 3px; animation-delay: 0.7s; }
+.s3 { top: 6%; right: 24%; animation-delay: 1.2s; }
+.s4 { top: 62%; left: 4%; width: 3px; height: 3px; animation-delay: 1.6s; }
+.s5 { top: 72%; right: 12%; animation-delay: 0.4s; }
+@keyframes twinkle { 0%, 100% { opacity: 0.25; transform: scale(0.8); } 50% { opacity: 0.95; transform: scale(1.25); } }
+
+.tv { position: absolute; left: 50%; top: 6px; width: 190px; margin-left: -95px; opacity: 0; }
+.intro:not([data-scene="9"]) .tv { opacity: 1; animation: tvIn 0.6s ease both; }
+.tv-frame {
+  position: relative; height: 132px; border-radius: 18px; padding: 12px;
+  background: #2c3566; border: 2px solid #5b6bd8;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
+}
+.tv-screen {
+  position: relative; width: 100%; height: 100%; border-radius: 10px;
+  background: #0a0f24; overflow: hidden; display: grid; place-items: center;
+}
+.intro[data-scene="0"] .tv-screen { animation: flicker 0.9s steps(2, end) 1; }
+.portal { position: relative; width: 74px; height: 74px; display: grid; place-items: center; }
+.ring { position: absolute; border-radius: 50%; border: 2px solid transparent; opacity: 0.3; transition: opacity 0.4s ease, box-shadow 0.4s ease; }
+.r1 { width: 74px; height: 74px; border-color: #6f83ff #6f83ff transparent transparent; animation: spin 3.6s linear infinite; }
+.r2 { width: 54px; height: 54px; border-color: #b3c0ff transparent #b3c0ff #b3c0ff; animation: spin 2.4s linear infinite reverse; }
+.r3 { width: 34px; height: 34px; border-color: transparent #8ea0ff transparent #8ea0ff; animation: spin 1.8s linear infinite; }
+.intro:not([data-scene="0"]) .ring { opacity: 0.95; box-shadow: 0 0 16px rgba(120, 140, 255, 0.55); }
+.tv-feet { display: flex; justify-content: space-between; padding: 8px 26px 0; }
+.tv-feet i { width: 26px; height: 6px; border-radius: 6px; background: #48538f; }
+
+.mochi {
+  position: absolute; left: 50%; top: 132px; width: 96px; height: 96px; margin-left: -48px;
+  opacity: 0; filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.4));
+}
+.mochi svg { width: 100%; height: 100%; display: block; }
+.intro[data-scene="0"] .mochi { opacity: 1; animation: popOut 1.15s cubic-bezier(0.16, 1, 0.3, 1) 0.35s both; }
+.intro[data-scene="1"] .mochi, .intro[data-scene="2"] .mochi { opacity: 1; animation: floaty 2.6s ease-in-out infinite; }
+.intro[data-scene="3"] .mochi { opacity: 1; animation: powerPulse 1.6s ease-in-out infinite; }
+
+.beam {
+  position: absolute; left: 50%; top: 214px; width: 2px; height: 0; margin-left: -1px;
+  background: linear-gradient(#9db0ff, rgba(157, 176, 255, 0));
+  box-shadow: 0 0 14px #7f95ff; opacity: 0;
+}
+.intro[data-scene="2"] .beam { opacity: 1; height: 120px; animation: beamDown 1.1s ease 0.2s both; }
+
+.intro-panel { width: min(100%, 420px); text-align: center; position: relative; }
+.intro-scene { margin: 0; min-height: 68px; font-size: 18px; line-height: 1.4; font-weight: 600; color: #f2f5ff; animation: sceneIn 0.45s ease both; }
+.power {
+  margin: 14px auto 0; width: min(100%, 340px); padding: 12px 14px; border-radius: 16px;
+  background: rgba(255, 255, 255, 0.09); border: 1px solid rgba(140, 160, 255, 0.6);
+  box-shadow: 0 0 28px rgba(90, 115, 255, 0.35);
+  animation: powerIn 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.power[hidden] { display: none; }
+.power-tag { margin: 0; font-size: 12.5px; font-weight: 700; color: #ffd98a; }
+.power-name { margin: 2px 0 4px; font-size: 20px; font-weight: 800; color: #ffffff; }
+.power-line { margin: 0; font-size: 13px; line-height: 1.4; color: #d5dcff; }
+.intro-actions { margin-top: 16px; display: flex; justify-content: center; gap: 8px; }
+.intro-btn {
+  font-size: 15px; font-weight: 700; color: #0d1226; cursor: pointer;
+  background: #ffd166; border: 0; border-radius: 999px; padding: 12px 24px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+}
+.intro-btn:hover { background: #ffdd85; }
+.intro-dots { margin-top: 14px; display: flex; justify-content: center; gap: 6px; }
+.intro-dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, 0.28); transition: background 0.25s ease, width 0.25s ease; }
+.intro-dots i.on { background: #ffd166; width: 18px; border-radius: 999px; }
+
+@keyframes tvIn { from { opacity: 0; transform: scale(0.86); } to { opacity: 1; transform: scale(1); } }
+@keyframes flicker { 0% { filter: brightness(2.2); } 30% { filter: brightness(0.7); } 60% { filter: brightness(1.6); } 100% { filter: brightness(1); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes popOut {
+  0% { opacity: 0; transform: translateY(-64px) scale(0.45) rotate(-12deg); }
+  60% { opacity: 1; transform: translateY(8px) scale(1.06) rotate(4deg); }
+  80% { transform: translateY(-4px) scale(0.98) rotate(-2deg); }
+  100% { opacity: 1; transform: translateY(0) scale(1) rotate(0); }
+}
+@keyframes floaty { 0%, 100% { transform: translateY(-4px); } 50% { transform: translateY(6px); } }
+@keyframes powerPulse {
+  0%, 100% { transform: translateY(0) scale(1); filter: drop-shadow(0 0 10px rgba(255, 209, 102, 0.35)); }
+  50% { transform: translateY(-2px) scale(1.05); filter: drop-shadow(0 0 22px rgba(255, 209, 102, 0.75)); }
+}
+@keyframes beamDown { from { height: 0; opacity: 0; } to { height: 120px; opacity: 1; } }
+@keyframes sceneIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes powerIn { from { opacity: 0; transform: translateY(10px) scale(0.94); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+@media (max-width: 420px) {
+  .intro-sky { height: 236px; }
+  .intro-scene { font-size: 16.5px; }
+}
+
+/* ---------- cute mochi character animation ---------- */
+.avatar { padding: 2px; overflow: hidden; }
+.avatar svg { width: 34px; height: 34px; display: block; }
+.msg .pfp { padding: 1px; overflow: hidden; }
+.msg .pfp svg { width: 22px; height: 22px; display: block; }
+.m-eye { transform-origin: 60px 62px; animation: mochiBlink 4.4s infinite ease-in-out; }
+@keyframes mochiBlink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.12); } }
+.m-arm-r { transform-origin: 98px 66px; animation: mochiWave 2.3s ease-in-out infinite; }
+@keyframes mochiWave { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-18deg); } }
+.m-arm-l { transform-origin: 22px 66px; animation: mochiWaveL 2.9s ease-in-out infinite; }
+@keyframes mochiWaveL { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(14deg); } }
+.m-leaf { transform-origin: 59px 28px; animation: mochiLeaf 3s ease-in-out infinite; }
+@keyframes mochiLeaf { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(7deg); } }
+.m-spark { transform-origin: 90px 36px; animation: mochiSpark 1.9s ease-in-out infinite; }
+@keyframes mochiSpark { 0%, 100% { opacity: 0.25; transform: scale(0.7) rotate(0deg); } 50% { opacity: 1; transform: scale(1.2) rotate(14deg); } }
+
+@media (min-width: 641px) {
+  .intro-sky { width: min(100%, 470px); height: 286px; }
+  .tv { width: 224px; margin-left: -112px; }
+  .tv-frame { height: 154px; }
+  .mochi { top: 142px; width: 118px; height: 118px; margin-left: -59px; }
+  .beam { top: 252px; }
 }

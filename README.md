@@ -10,6 +10,8 @@ live: https://kyto.devanshx.com/anime-picker/
 - ask about a pick: `why that one`, `tell me about 2`, `where can i watch it`, or tap `more info` on a card (shows synopsis, tags, studio and streaming links)
 - dig sideways: `more like that` / `more like 2`
 - gossip: `spill the tea ☕` / `any gossip?` (in-character tea brewed from a real AniList cast list; the app is a roleplay character)
+- on load: a short animated intro where mochi pops out of a tv, hops worlds, and hands you the power (skip button always there; then the chat opens with the unlocked greeting)
+- mochi is an animated svg character (blinks, waves, leaf sways, sparkle) used big in the intro and as the chat avatar
 
 follow-ups reuse the pool already fetched, so they are instant and don't hit the api again.
 

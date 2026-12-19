@@ -10,9 +10,79 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<div class="app">
+<section id="intro" class="intro" data-scene="0" aria-label="intro story">
+  <button id="skipIntro" class="skip" type="button">skip intro</button>
+  <div class="intro-sky" aria-hidden="true">
+    <span class="star s1"></span>
+    <span class="star s2"></span>
+    <span class="star s3"></span>
+    <span class="star s4"></span>
+    <span class="star s5"></span>
+    <div class="tv">
+      <div class="tv-frame">
+        <div class="tv-screen">
+          <div class="portal">
+            <span class="ring r1"></span>
+            <span class="ring r2"></span>
+            <span class="ring r3"></span>
+          </div>
+        </div>
+      </div>
+      <div class="tv-feet"><i></i><i></i></div>
+    </div>
+    <div class="mochi">
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        <ellipse cx="60" cy="108" rx="24" ry="5" fill="rgba(0,0,0,0.28)"/>
+        <path class="m-arm m-arm-l" d="M22 68 q-12 -10 -3 -18 q10 4 14 14 z" fill="#fff3f8" stroke="#2a3270" stroke-width="3" stroke-linejoin="round"/>
+        <path class="m-arm m-arm-r" d="M98 68 q12 -10 3 -18 q-10 4 -14 14 z" fill="#fff3f8" stroke="#2a3270" stroke-width="3" stroke-linejoin="round"/>
+        <path class="m-leaf" d="M59 28 q2 -15 15 -19 q0 13 -9 20 z" fill="#7fe0b0" stroke="#2a3270" stroke-width="3" stroke-linejoin="round"/>
+        <circle cx="60" cy="64" r="37" fill="#fff3f8" stroke="#2a3270" stroke-width="3"/>
+        <ellipse cx="37" cy="73" rx="6" ry="3.5" fill="#ffb3c7" opacity="0.9"/>
+        <ellipse cx="83" cy="73" rx="6" ry="3.5" fill="#ffb3c7" opacity="0.9"/>
+        <g class="m-eye">
+          <circle cx="46" cy="62" r="5.2" fill="#1b2250"/>
+          <circle cx="74" cy="62" r="5.2" fill="#1b2250"/>
+          <circle cx="47.8" cy="60" r="1.8" fill="#ffffff"/>
+          <circle cx="75.8" cy="60" r="1.8" fill="#ffffff"/>
+        </g>
+        <path d="M52 73 q8 8 16 0" fill="none" stroke="#1b2250" stroke-width="2.6" stroke-linecap="round"/>
+        <path class="m-spark" d="M90 30 l2.4 5.2 5.6 0.6 -4.2 3.8 1.2 5.6 -5 -2.9 -5 2.9 1.2 -5.6 -4.2 -3.8 5.6 -0.6 z" fill="#ffd166"/>
+      </svg>
+    </div>
+    <div class="beam"></div>
+  </div>
+  <div class="intro-panel">
+    <p class="intro-scene" id="sceneText" aria-live="polite"></p>
+    <div class="power" id="powerCard" hidden>
+      <p class="power-tag">⚡ power unlocked</p>
+      <p class="power-name">anime-world chat</p>
+      <p class="power-line">tea from any universe, picks from AniList, and mochi remembers the whole conversation.</p>
+    </div>
+    <div class="intro-actions">
+      <button id="introNext" class="intro-btn" type="button">next</button>
+    </div>
+    <div class="intro-dots" id="introDots" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i></div>
+  </div>
+</section>
+
+<div class="app" aria-hidden="true">
   <header class="bar">
-    <div class="avatar" aria-hidden="true">🍡</div>
+    <div class="avatar" aria-hidden="true"><svg viewBox="0 0 120 120" aria-hidden="true">
+          <path class="m-arm m-arm-l" d="M22 68 q-12 -10 -3 -18 q10 4 14 14 z" fill="#fff3f8" stroke="#2a3270" stroke-width="3" stroke-linejoin="round"/>
+          <path class="m-arm m-arm-r" d="M98 68 q12 -10 3 -18 q-10 4 -14 14 z" fill="#fff3f8" stroke="#2a3270" stroke-width="3" stroke-linejoin="round"/>
+          <path class="m-leaf" d="M59 28 q2 -15 15 -19 q0 13 -9 20 z" fill="#7fe0b0" stroke="#2a3270" stroke-width="3" stroke-linejoin="round"/>
+          <circle cx="60" cy="64" r="37" fill="#fff3f8" stroke="#2a3270" stroke-width="3"/>
+          <ellipse cx="37" cy="73" rx="6" ry="3.5" fill="#ffb3c7" opacity="0.9"/>
+          <ellipse cx="83" cy="73" rx="6" ry="3.5" fill="#ffb3c7" opacity="0.9"/>
+          <g class="m-eye">
+            <circle cx="46" cy="62" r="5.2" fill="#1b2250"/>
+            <circle cx="74" cy="62" r="5.2" fill="#1b2250"/>
+            <circle cx="47.8" cy="60" r="1.8" fill="#ffffff"/>
+            <circle cx="75.8" cy="60" r="1.8" fill="#ffffff"/>
+          </g>
+          <path d="M52 73 q8 8 16 0" fill="none" stroke="#1b2250" stroke-width="2.6" stroke-linecap="round"/>
+          <path class="m-spark" d="M90 30 l2.4 5.2 5.6 0.6 -4.2 3.8 1.2 5.6 -5 -2.9 -5 2.9 1.2 -5.6 -4.2 -3.8 5.6 -0.6 z" fill="#ffd166"/>
+        </svg></div>
     <div class="who">
       <h1>Mochi</h1>
       <p class="presence"><span class="online" aria-hidden="true"></span>hopping anime worlds · tea + picks</p>
