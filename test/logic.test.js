@@ -118,6 +118,27 @@ ok('reads free-form sentences', () => {
   assert.deepStrictEqual(L.parseQuery('like frieren').leftovers, []);
 });
 
+ok('chat follow-ups are understood', () => {
+  const has = { hasResults: true };
+  const none = { hasResults: false };
+  assert.strictEqual(L.parseIntent('another one', has).type, 'more');
+  assert.strictEqual(L.parseIntent('shorter', has).type, 'refine');
+  assert.strictEqual(L.parseIntent('shorter', has).patch.maxEp, 13);
+  assert.strictEqual(L.parseIntent('funnier', has).patch.addGenres[0], 'Comedy');
+  assert.deepStrictEqual(L.parseIntent('why that one', has), { type: 'detail', index: null });
+  assert.deepStrictEqual(L.parseIntent('tell me about 2', has), { type: 'detail', index: 2 });
+  assert.strictEqual(L.parseIntent('more like that', has).type, 'similar');
+  assert.deepStrictEqual(L.parseIntent('not 2', has), { type: 'reject', index: 2 });
+  assert.strictEqual(L.parseIntent('no', has).type, 'reject');
+  assert.strictEqual(L.parseIntent('thanks', has).type, 'thanks');
+  assert.strictEqual(L.parseIntent('hello', has).type, 'greeting');
+  assert.strictEqual(L.parseIntent('short funny romance', has).type, 'search');
+  assert.strictEqual(L.parseIntent('shorter', none).type, 'search');
+  assert.strictEqual(L.parseIntent('like frieren', has).type, 'search');
+  const nr = L.parseIntent('no more romance', has);
+  assert(nr.type === 'refine' && nr.patch.removeGenres.includes('Romance') && !nr.patch.addGenres.includes('Romance'));
+});
+
 (async () => {
   // live smoke: the generated queries must be accepted by anilist
   const post = async (q) => {

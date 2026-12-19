@@ -253,6 +253,7 @@
     coverImage { large }
     studios(isMain: true) { nodes { name } }
     relations { edges { relationType } }
+    externalLinks { site url type }
   `;
 
   function buildPageQuery(p, level) {
@@ -567,7 +568,94 @@
     return bits.slice(0, 3);
   }
 
-  const api = { parseQuery: parseQuery, hasFilters: hasFilters, buildPageQuery: buildPageQuery, buildLikeSearch: buildLikeSearch, buildTitleSearch: buildTitleSearch, buildPopularTitles: buildPopularTitles, popularList: popularList, buildPoolQueries: buildPoolQueries, poolList: poolList, buildRecsQuery: buildRecsQuery, rankMedia: rankMedia, cleanDescription: cleanDescription, whyText: whyText, textScore: textScore, FIELDS: FIELDS, normTitle: normTitle, lev: lev, titleSim: titleSim, fallbackTerms: fallbackTerms, bestTitleMatch: bestTitleMatch };
+  function streamingLinks(m) {
+    const seen = {};
+    return ((m && m.externalLinks) || []).filter(function (l) {
+      if (!l || l.type !== 'STREAMING' || !l.url || !l.site || seen[l.site]) return false;
+      seen[l.site] = 1; return true;
+    }).map(function (l) { return { site: l.site, url: l.url }; });
+  }
+
+  // --- chat brain: decide whether a new message is a fresh ask or a follow-up
+  // ("another", "shorter", "why that one", "tell me about 2", "more like that").
+  function refineOf(input) {
+    const m = ' ' + String(input || '').toLowerCase().replace(/[^a-z0-9\s-]/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+    const labels = [];
+    const patch = { addGenres: [], addSoft: [], addTags: [], removeGenres: [], removeSoft: [], removeTags: [] };
+    function hit(re, label) { if (re.test(m)) { labels.push(label); return true; } return false; }
+    if (hit(/\b(shorter|short|fewer episodes|quick|less episodes|mini)\b/, 'shorter')) { patch.maxEp = 13; patch.minEp = null; }
+    if (hit(/\b(longer|long|more episodes|binge|long running)\b/, 'longer')) { patch.minEp = 26; patch.maxEp = null; }
+    if (hit(/\b(funnier|more funny|make it funny|hilarious|comedy|something funny)\b/, 'funnier')) patch.addGenres.push('Comedy');
+    if (hit(/\b(sadder|more sad|sad|emotional|make me cry|tearjerker|depressing)\b/, 'sadder')) { patch.addGenres.push('Drama'); patch.addSoft.push('Tragedy'); }
+    if (hit(/\b(scarier|more scary|horror|creepier)\b/, 'scarier')) patch.addGenres.push('Horror');
+    if (hit(/\b(cozier|cozy|cosier|cosy|chill|relaxing|wholesome|calmer|feel good|feel-good)\b/, 'cozier')) { patch.addGenres.push('Slice of Life'); patch.addSoft.push('Iyashikei'); }
+    if (hit(/\b(darker|more dark|grittier|grimmer)\b/, 'darker')) patch.addSoft.push('Tragedy', 'Gore');
+    const lessRomance = /\b(no more romance|less romance|less love|drop the romance|without romance|no romance)\b/.test(m);
+    if (hit(/\b(more action|action packed|more fights?|more fighting|fightier|more battles)\b/, 'more action')) patch.addGenres.push('Action');
+    if (!lessRomance && hit(/\b(more romance|more romantic|more love|romance)\b/, 'more romance')) patch.addGenres.push('Romance');
+    if (hit(/\b(less dark|lighter|lighthearted|light hearted|more lighthearted)\b/, 'lighter')) { patch.removeGenres.push('Horror'); patch.removeSoft.push('Tragedy', 'Gore'); patch.addGenres.push('Comedy'); }
+    if (hit(/\b(newer|more recent|recent ones|recent|new ones|modern)\b/, 'newer')) patch.yearFrom = 2022;
+    if (hit(/\b(older|classic|old ones|retro|from the 90s|90s)\b/, 'older')) patch.yearTo = 2010;
+    if (hit(/\b(movie|movies|film)\b/, 'a movie')) { patch.format = 'MOVIE'; patch.maxEp = null; patch.minEp = null; }
+    if (hit(/\b(popular|mainstream|famous|well known|well-known)\b/, 'popular')) patch.popular = true;
+    if (hit(/\b(underrated|hidden gem|hidden gems|less known|lesser known|obscure)\b/, 'underrated')) patch.underrated = true;
+    if (hit(/\b(no more romance|less romance|less love|drop the romance|without romance)\b/, 'no romance')) { patch.removeGenres.push('Romance'); }
+    if (hit(/\b(no more gore|less gore|less violent|without gore)\b/, 'no gore')) { patch.removeSoft.push('Gore'); patch.removeTags.push('Gore'); }
+    if (!labels.length) return null;
+    if (patch.removeGenres.indexOf('Romance') !== -1) patch.addGenres = patch.addGenres.filter(function (g) { return g !== 'Romance'; });
+    return { type: 'refine', patch: patch, label: labels.join(' + ') };
+  }
+
+  function parseIntent(input, ctx) {
+    ctx = ctx || {};
+    const raw = String(input || '').trim();
+    const m = raw.toLowerCase().replace(/[?.!,]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const words = m.split(' ').filter(Boolean);
+    if (!m) return { type: 'search' };
+    const has = !!ctx.hasResults;
+    let num = null;
+    let mm = m.match(/#\s*(\d+)/) || m.match(/\bnumber\s+(\d+)\b/) || m.match(/\b(?:not|skip|drop|remove)\s+(\d+)\b/) || (words.length <= 6 ? m.match(/\b(?:about|info on|details? (?:for|on)|pick|watch)\s+(\d+)\b/) : null);
+    if (mm) { const n = parseInt(mm[1], 10); if (n >= 1 && n <= 20) num = n; }
+    if (num === null) {
+      if (/\b(first|1st|top)\s*(one|pick|anime|result|option)?\b/.test(m)) num = 1;
+      else if (/\b(second|2nd)\b/.test(m)) num = 2;
+      else if (/\b(third|3rd)\b/.test(m)) num = 3;
+      else if (/\b(the )?last( one| pick)?\b/.test(m)) num = 0;
+    }
+
+    if (/^(hi+|hey+|hello+|yo+|sup|hola|namaste|good (morning|evening|afternoon))\b/.test(m)) return { type: 'greeting' };
+    if (/^(thanks|thank you|thx|ty|ok thanks|ok thank you|cool thanks|great thanks|nice thanks|perfect|awesome)\b/.test(m)) return { type: 'thanks' };
+    if (/\b(what can you do|how do you work|what do you do|how to use|what should i say|how does this work)\b/.test(m) || m === 'help') return { type: 'help' };
+
+    if (has) {
+      if (/\b(why|tell me more|tell me about|more info|more about|details?|synopsis|plot|what.?s it about|what is it about|about (it|that|this|the)|where (can i |to |do i )?watch|where to stream|streaming|how many episodes|how long is|is it (good|worth)|worth (a )?watch|who made|which studio|studio|explain)\b/.test(m)
+        || /^(info|details?|plot|story|synopsis|about it|about that|more info|why)\b/.test(m)) {
+        return { type: 'detail', index: num };
+      }
+      if (/\b(more like|similar to|something like (that|it|this)|same (vibe|kind|sort)|more of (that|this)|like (that|it) one?)\b/.test(m)
+        || /^more like\b/.test(m)) {
+        return { type: 'similar', index: num };
+      }
+      const rf = refineOf(raw);
+      if (words.length <= 5 && /^(no+|nope|nah|not that|not this|not it|not \d+|skip|next|don'?t want|don'?t like|not interested|boring|meh|bad|hate it|i don'?t like (it|that|this)|that was (boring|meh|bad)|not good|didn'?t like (it|that))(\b|$)/.test(m) && !rf) {
+        return { type: 'reject', index: num };
+      }
+      let isFreshAsk = false;
+      if (rf) {
+        // "short funny romance" is a new ask, not "make it shorter"
+        const imperative = /^(more|less|make|can you|could you|but|also|now|ok|okay|no more|without|drop|turn it|give me (?:more|less)|a bit|slightly)\b/.test(m);
+        const f = parseQuery(raw);
+        const fresh = (f.genres.length > 0 || f.tags.length > 0 || f.leftovers.length >= 2) && !imperative && !/^(no+|nope|not)\b/.test(m);
+        if (!fresh && (words.length <= 7 || imperative)) return rf;
+        isFreshAsk = fresh;
+      }
+      if (/\b(another|more|again|next|other|else|different|keep going|show me more|one more|gimme more|more please|what else|got more|any others?)\b/.test(m) && !rf) return { type: 'more' };
+      if (rf && !isFreshAsk) return rf;
+    }
+    return { type: 'search' };
+  }
+
+  const api = { parseQuery: parseQuery, hasFilters: hasFilters, buildPageQuery: buildPageQuery, buildLikeSearch: buildLikeSearch, buildTitleSearch: buildTitleSearch, buildPopularTitles: buildPopularTitles, popularList: popularList, buildPoolQueries: buildPoolQueries, poolList: poolList, buildRecsQuery: buildRecsQuery, rankMedia: rankMedia, cleanDescription: cleanDescription, whyText: whyText, textScore: textScore, parseIntent: parseIntent, refineOf: refineOf, streamingLinks: streamingLinks, FIELDS: FIELDS, normTitle: normTitle, lev: lev, titleSim: titleSim, fallbackTerms: fallbackTerms, bestTitleMatch: bestTitleMatch };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.AnimeLogic = api;
 })(typeof window !== 'undefined' ? window : globalThis);
