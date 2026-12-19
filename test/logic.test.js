@@ -135,6 +135,9 @@ ok('chat follow-ups are understood', () => {
   assert.strictEqual(L.parseIntent('short funny romance', has).type, 'search');
   assert.strictEqual(L.parseIntent('shorter', none).type, 'search');
   assert.strictEqual(L.parseIntent('like frieren', has).type, 'search');
+  assert.strictEqual(L.parseIntent('spill the tea ☕', has).type, 'tea');
+  assert.strictEqual(L.parseIntent('any gossip?', none).type, 'tea');
+  assert.strictEqual(L.parseIntent('drama anime', has).type, 'search');
   const nr = L.parseIntent('no more romance', has);
   assert(nr.type === 'refine' && nr.patch.removeGenres.includes('Romance') && !nr.patch.addGenres.includes('Romance'));
 });

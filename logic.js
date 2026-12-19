@@ -394,6 +394,20 @@
     return ((data.p1 && data.p1.media) || []).concat((data.p2 && data.p2.media) || []);
   }
 
+  function buildCharactersQuery(id) {
+    return {
+      query: 'query($id: Int!){ Media(id: $id) { id title { romaji english } characters(perPage: 4) { edges { role node { name { full } } } } } }',
+      variables: { id: id },
+    };
+  }
+
+  function buildTrendingQuery() {
+    return {
+      query: 'query{ Page(page: 1, perPage: 25) { media(type: ANIME, isAdult: false, sort: [TRENDING_DESC]) { ' + FIELDS + ' } } }',
+      variables: {},
+    };
+  }
+
   function buildRecsQuery(id) {
     return {
       query: 'query($id: Int!){ Media(id: $id) { recommendations(perPage: 25, sort: RATING_DESC) { nodes { rating mediaRecommendation { ' + FIELDS + ' isAdult } } } } }',
@@ -623,6 +637,7 @@
       else if (/\b(the )?last( one| pick)?\b/.test(m)) num = 0;
     }
 
+    if (/\b(tea|gossip|spill|rumou?rs?|whats new|what s new)\b/.test(m)) return { type: 'tea' };
     if (/^(hi+|hey+|hello+|yo+|sup|hola|namaste|good (morning|evening|afternoon))\b/.test(m)) return { type: 'greeting' };
     if (/^(thanks|thank you|thx|ty|ok thanks|ok thank you|cool thanks|great thanks|nice thanks|perfect|awesome)\b/.test(m)) return { type: 'thanks' };
     if (/\b(what can you do|how do you work|what do you do|how to use|what should i say|how does this work)\b/.test(m) || m === 'help') return { type: 'help' };
@@ -655,7 +670,7 @@
     return { type: 'search' };
   }
 
-  const api = { parseQuery: parseQuery, hasFilters: hasFilters, buildPageQuery: buildPageQuery, buildLikeSearch: buildLikeSearch, buildTitleSearch: buildTitleSearch, buildPopularTitles: buildPopularTitles, popularList: popularList, buildPoolQueries: buildPoolQueries, poolList: poolList, buildRecsQuery: buildRecsQuery, rankMedia: rankMedia, cleanDescription: cleanDescription, whyText: whyText, textScore: textScore, parseIntent: parseIntent, refineOf: refineOf, streamingLinks: streamingLinks, FIELDS: FIELDS, normTitle: normTitle, lev: lev, titleSim: titleSim, fallbackTerms: fallbackTerms, bestTitleMatch: bestTitleMatch };
+  const api = { parseQuery: parseQuery, hasFilters: hasFilters, buildPageQuery: buildPageQuery, buildLikeSearch: buildLikeSearch, buildTitleSearch: buildTitleSearch, buildPopularTitles: buildPopularTitles, popularList: popularList, buildPoolQueries: buildPoolQueries, poolList: poolList, buildRecsQuery: buildRecsQuery, buildCharactersQuery: buildCharactersQuery, buildTrendingQuery: buildTrendingQuery, rankMedia: rankMedia, cleanDescription: cleanDescription, whyText: whyText, textScore: textScore, parseIntent: parseIntent, refineOf: refineOf, streamingLinks: streamingLinks, FIELDS: FIELDS, normTitle: normTitle, lev: lev, titleSim: titleSim, fallbackTerms: fallbackTerms, bestTitleMatch: bestTitleMatch };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.AnimeLogic = api;
 })(typeof window !== 'undefined' ? window : globalThis);

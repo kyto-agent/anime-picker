@@ -1,6 +1,6 @@
-// anime chat: a conversation layer over AniList's free public graphql api.
-// it remembers the current topic, so follow-ups like "another one", "shorter",
-// "funnier", "why that one", "tell me about 2" or "more like that" work.
+// anime desk: a chat that talks anime with you, over AniList's free public
+// graphql api (no key). it remembers the topic, so "another one", "shorter",
+// "funnier", "why that one", "tell me about 2" or "more like that" all work.
 // note: kyto.devanshx.com serves every page with CSP sandbox (no localStorage),
 // so the conversation lives in memory only.
 (function () {
@@ -11,8 +11,12 @@
   const box = document.getElementById('say');
   const btn = document.getElementById('sendBtn');
   const chipsEl = document.getElementById('chips');
+  const freshBtn = document.getElementById('freshBtn');
 
-  const START_CHIPS = ['short funny romance', 'anime about a girl who becomes a demon slayer', 'like frieren', 'surprise me'];
+  const START_CHIPS = ['spill the tea ☕', 'short funny romance', 'anime about a girl who becomes a demon slayer', 'like frieren'];
+  const PICK_CHIPS = ['another one', 'spill the tea ☕', 'why that one', 'funnier'];
+  const PFP = '🍡';
+  const MOOD_EMOJI = ['✨', '😌', '👀', '🍿', '🌙', '🔥', '🫶', '🎐'];
 
   const S = {
     mode: null,        // 'search' | 'like'
@@ -23,12 +27,13 @@
     ranked: [],        // ordered picks for the current topic
     seen: {},          // id -> 1 (already shown)
     skip: {},          // id -> 1 (user turned it down)
-    shownCount: 0,
-    lastBatch: [],     // picks in the newest reply
-    detailFor: null,
-    byId: {},
+    shownList: [],     // picks shown in this topic, in order
+    detailFor: null,   // the pick "it" refers to
+    byId: {},          // id -> media, for the more info buttons
     busy: false,
   };
+
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
   async function gql(payload) {
     let res;
@@ -77,11 +82,15 @@
     return bits;
   }
   function studioOf(m) {
-    const n = m.studios && m.studios.nodes;
+    const n = m && m.studios && m.studios.nodes;
     return n && n.length ? n[0].name : '';
   }
+  function nowTime() {
+    try { return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
+    catch (e) { return ''; }
+  }
   function scrollEnd() {
-    try { window.scrollTo(0, document.body.scrollHeight); } catch (e) {}
+    try { chatEl.scrollTop = chatEl.scrollHeight; } catch (e) {}
   }
 
   // ---------- painting ----------
@@ -90,7 +99,14 @@
     wrap.className = 'msg user';
     const b = document.createElement('div');
     b.className = 'bubble';
-    b.textContent = text;
+    const p = document.createElement('p');
+    p.className = 'say';
+    p.textContent = text;
+    b.appendChild(p);
+    const t = document.createElement('span');
+    t.className = 'time';
+    t.textContent = nowTime();
+    b.appendChild(t);
     wrap.appendChild(b);
     chatEl.appendChild(wrap);
     scrollEnd();
@@ -99,6 +115,10 @@
   function addBot(text, mediaList, p) {
     const wrap = document.createElement('div');
     wrap.className = 'msg bot';
+    const pfp = document.createElement('span');
+    pfp.className = 'pfp';
+    pfp.setAttribute('aria-hidden', 'true');
+    pfp.textContent = PFP;
     const b = document.createElement('div');
     b.className = 'bubble';
     if (text) {
@@ -110,19 +130,24 @@
     if (mediaList && mediaList.length) {
       const cards = document.createElement('div');
       cards.className = 'cards';
-      cards.innerHTML = mediaList.map(function (m, i) {
+      cards.innerHTML = mediaList.map(function (m) {
         S.byId[m.id] = m;
-        return cardHtml(p, m, i + 1);
+        return cardHtml(p, m);
       }).join('');
       b.appendChild(cards);
     }
+    const t = document.createElement('span');
+    t.className = 'time';
+    t.textContent = nowTime();
+    b.appendChild(t);
+    wrap.appendChild(pfp);
     wrap.appendChild(b);
     chatEl.appendChild(wrap);
     scrollEnd();
     return b;
   }
 
-  function cardHtml(p, m, n) {
+  function cardHtml(p, m) {
     const title = titleOf(m);
     const romaji = romajiOf(m);
     const desc = L.cleanDescription(m.description);
@@ -132,7 +157,6 @@
     const cover = m.coverImage && m.coverImage.large;
     return '' +
       '<article class="card">' +
-        '<span class="num" aria-hidden="true">' + n + '</span>' +
         '<a class="cover" href="' + esc(m.siteUrl) + '" target="_blank" rel="noopener" tabindex="-1">' +
           (cover ? '<img src="' + esc(cover) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') +
         '</a>' +
@@ -142,17 +166,65 @@
           '<p class="meta">' + meta + '</p>' +
           (why.length ? '<p class="why">fits: ' + esc(why.join(', ')) + '</p>' : '') +
           (desc ? '<p class="desc">' + esc(desc) + '</p>' : '') +
-          '<p class="foot">' + (studio ? esc(studio) + ' · ' : '') +
-            '<a href="' + esc(m.siteUrl) + '" target="_blank" rel="noopener">AniList</a> · ' +
+          '<p class="foot">' + (studio ? '<span>' + esc(studio) + '</span>' : '') +
+            '<a href="' + esc(m.siteUrl) + '" target="_blank" rel="noopener">AniList</a>' +
             '<button type="button" class="linkish" data-info="' + m.id + '">more info</button></p>' +
         '</div>' +
       '</article>';
   }
 
+  function addDetail(m, intro) {
+    const wrap = document.createElement('div');
+    wrap.className = 'msg bot';
+    const pfp = document.createElement('span');
+    pfp.className = 'pfp';
+    pfp.setAttribute('aria-hidden', 'true');
+    pfp.textContent = PFP;
+    const b = document.createElement('div');
+    b.className = 'bubble detail';
+    const cover = m.coverImage && m.coverImage.large;
+    const meta = metaBits(m).map(function (b2) { return '<span>' + esc(b2) + '</span>'; }).join('<i>·</i>');
+    const studio = studioOf(m);
+    const desc = L.cleanDescription(m.description) || 'no synopsis on AniList for this one.';
+    const genres = (m.genres || []).slice(0, 5);
+    const tags = (m.tags || [])
+      .filter(function (t) { return !t.isMediaSpoiler; })
+      .sort(function (a, b2) { return (b2.rank || 0) - (a.rank || 0); })
+      .slice(0, 5)
+      .map(function (t) { return t.name; });
+    const stream = L.streamingLinks(m);
+    const why = L.whyText(S.p || {}, m);
+    let html = '' +
+      (intro ? '<p class="say">' + esc(intro) + '</p>' : '') +
+      '<div class="d-head">' +
+        (cover ? '<img class="d-cover" src="' + esc(cover) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') +
+        '<div>' +
+          '<h3 class="title">' + esc(titleOf(m)) + '</h3>' +
+          (romajiOf(m) ? '<p class="romaji">' + esc(romajiOf(m)) + '</p>' : '') +
+          '<p class="meta">' + meta + '</p>' +
+          (studio ? '<p class="studio">' + esc(studio) + '</p>' : '') +
+        '</div>' +
+      '</div>' +
+      '<p class="say">' + esc(desc) + '</p>' +
+      '<p class="tags">' + genres.concat(tags).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('') + '</p>' +
+      (why.length ? '<p class="say why-line">why it fits: ' + esc(why.join(', ')) + '</p>' : '') +
+      '<p class="watch">' + (stream.length
+        ? '<span>watch on</span>' + stream.slice(0, 4).map(function (l) { return '<a class="pill" href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.site) + '</a>'; }).join('')
+        : '<span>no streaming link listed on its AniList page</span>') +
+        '<a class="pill" href="' + esc(m.siteUrl) + '" target="_blank" rel="noopener">AniList page</a></p>' +
+      '<span class="time">' + esc(nowTime()) + '</span>';
+    b.innerHTML = html;
+    wrap.appendChild(pfp);
+    wrap.appendChild(b);
+    chatEl.appendChild(wrap);
+    scrollEnd();
+    setChips(['more like that', 'tell me about 2', 'another one', 'why that one']);
+  }
+
   function addTyping() {
     const wrap = document.createElement('div');
     wrap.className = 'msg bot typing';
-    wrap.innerHTML = '<div class="bubble"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>';
+    wrap.innerHTML = '<span class="pfp" aria-hidden="true">' + PFP + '</span><div class="bubble"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>';
     chatEl.appendChild(wrap);
     scrollEnd();
     return wrap;
@@ -177,19 +249,24 @@
   }
 
   // ---------- picking ----------
-  function markSeen(batch) {
-    batch.forEach(function (m) { S.seen[m.id] = 1; });
-    S.shownCount += batch.length;
-    S.lastBatch = batch;
-    S.detailFor = batch[0] || S.detailFor;
+  function markShown(m) {
+    S.seen[m.id] = 1;
+    S.shownList.push(m);
+    S.detailFor = m;
   }
-  function nextPicks(n) {
-    return S.ranked.filter(function (m) { return !S.seen[m.id] && !S.skip[m.id]; }).slice(0, n || 3);
+  function nextPick() {
+    for (let i = 0; i < S.ranked.length; i++) {
+      const m = S.ranked[i];
+      if (!S.seen[m.id] && !S.skip[m.id]) return m;
+    }
+    return null;
   }
   function refFor(index) {
-    if (index === 0) return S.lastBatch[S.lastBatch.length - 1] || S.detailFor || null;
-    if (index && index >= 1) return S.lastBatch[index - 1] || null;
-    return S.detailFor || (S.lastBatch && S.lastBatch[0]) || null;
+    if (index && index >= 1) return S.shownList[index - 1] || null;
+    return S.detailFor || S.shownList[S.shownList.length - 1] || null;
+  }
+  function newTopic() {
+    S.seen = {}; S.skip = {}; S.shownList = []; S.detailFor = null;
   }
 
   // exact anilist search first; if that misses (usually a typo like "titian"),
@@ -219,10 +296,6 @@
     return best ? { media: best.media, corrected: true } : null;
   }
 
-  function newTopic() {
-    S.seen = {}; S.skip = {}; S.shownCount = 0; S.lastBatch = [];
-  }
-
   function applyPatch(p0, patch) {
     const p = JSON.parse(JSON.stringify(p0));
     function add(arr, vals) { (vals || []).forEach(function (v) { if (arr.indexOf(v) === -1) arr.push(v); }); }
@@ -231,7 +304,7 @@
     add(p.tags, patch.addTags); p.tags = rm(p.tags, patch.removeTags);
     add(p.softTags, patch.addSoft); p.softTags = rm(p.softTags, patch.removeSoft);
     p.softTags = p.softTags.filter(function (t) { return p.tags.indexOf(t) === -1; });
-    if (patch.format) { p.format = patch.format; }
+    if (patch.format) p.format = patch.format;
     if ('maxEp' in patch) p.maxEp = patch.maxEp;
     if ('minEp' in patch) p.minEp = patch.minEp;
     if (patch.yearFrom) p.yearFrom = Math.max(p.yearFrom || 0, patch.yearFrom);
@@ -242,19 +315,31 @@
     return p;
   }
 
-  const PICK_CHIPS = ['another one', 'why that one', 'shorter', 'funnier'];
+  function ackLine(p, text) {
+    if (p.like) return 'ohh, ' + p.like + ', solid taste 👌';
+    if (p.surprise) return 'say less 🎲';
+    if (p.leftovers.length) return 'okay okay, let me actually read that 🔎';
+    if (p.labels.length) {
+      const emoji = MOOD_EMOJI[Math.abs(text.length + p.labels.join('').length) % MOOD_EMOJI.length];
+      return 'ooh, ' + p.labels.slice(0, 3).join(' + ') + ' ' + emoji;
+    }
+    return 'alright, let me think ✨';
+  }
 
   async function doSearch(text) {
     const p = L.parseQuery(text);
     newTopic();
-    S.detailFor = null;
     const typing = addTyping();
     try {
+      let pick = null;
+      let reveal = 'start with this one 👇';
+      let ack;
+
       if (p.like) {
         const hit = await findLikedTitle(p.like);
         if (!hit) {
           drop(typing);
-          addBot('i could not find an anime called "' + p.like + '". try the english or romaji name, or describe the vibe instead.');
+          addBot('hmm, i could not find an anime called "' + p.like + '" 😕 try the english or romaji name, or just describe the vibe.');
           setChips(START_CHIPS);
           return;
         }
@@ -265,66 +350,69 @@
           .map(function (n) { return n.mediaRecommendation; });
         S.mode = 'like'; S.liked = liked; S.likeNodes = nodes; S.poolAll = []; S.p = p;
         S.ranked = L.rankMedia(p, nodes, Math.random);
-        const batch = nextPicks(3);
+        pick = nextPick();
         drop(typing);
-        if (!batch.length) {
-          addBot('anilist has no close recommendations for ' + titleOf(liked) + '. want to describe a mood instead?');
+        if (!pick) {
+          addBot('anilist has no close recommendations for ' + titleOf(liked) + ' 😕 want to describe a mood instead?');
           setChips(START_CHIPS);
           return;
         }
-        markSeen(batch);
         const fix = hit.corrected ? ' (took "' + p.like + '" as ' + titleOf(liked) + ')' : '';
-        addBot('if you liked ' + titleOf(liked) + fix + ', these usually hit the same spot:', batch, p);
-        setChips(['another one', 'tell me about 2', 'more like that', 'why that one']);
-        return;
+        ack = 'ohh, ' + titleOf(liked) + fix + ', solid taste 👌';
+        reveal = 'if you liked that, this hits the same spot 👇';
+      } else {
+        const filtersOn = L.hasFilters(p);
+        const freeText = p.leftovers.length > 0;
+        let hits = [];
+        if (filtersOn) {
+          for (let level = 0; level < 4; level++) {
+            if (level === 3 && !p.genres.length && !p.tags.length) break;
+            const d = await gql(L.buildPageQuery(p, level));
+            hits = L.rankMedia(p, d.Page.media, Math.random);
+            if (level > 0 && hits.length >= 3) break;
+            if (level === 0 && hits.length >= 3) break;
+          }
+        }
+        let poolMedia = [];
+        if (freeText || !filtersOn) {
+          const pd = await gql(L.buildPoolQueries());
+          poolMedia = L.poolList(pd);
+          const cands = filtersOn ? hits.concat(poolMedia) : poolMedia;
+          hits = L.rankMedia(p, cands, Math.random);
+          if (freeText && hits.length) {
+            const matched = hits.filter(function (m) { return L.textScore(p, m) > 0; });
+            const rest = hits.filter(function (m) { return L.textScore(p, m) === 0; });
+            if (matched.length >= 3) hits = matched.concat(rest);
+          }
+        }
+        S.mode = 'search'; S.liked = null; S.likeNodes = []; S.poolAll = poolMedia; S.p = p;
+        S.ranked = hits;
+        pick = nextPick();
+        ack = ackLine(p, text);
+        drop(typing);
+        if (!pick) {
+          addBot('nothing on anilist matched that one 😕 try a mood, like "something funny and short" or "a dark samurai movie".');
+          setChips(START_CHIPS);
+          return;
+        }
+        if (freeText) reveal = 'reading "' + p.leftovers.slice(0, 3).join(' ') + '" against the synopses, and this one jumped out 👇';
+        else if (p.surprise && !filtersOn) reveal = 'closed my eyes and grabbed one 🎲';
+        else if (!filtersOn) reveal = 'did not catch a specific mood, so here is a crowd favourite 👇';
+        else if (p.genres.length > 1 && !(pick.genres || []).every(function (g) { return p.genres.indexOf(g) !== -1; })) {
+          reveal = 'loosened the ask a little to find a good one, start here 👇';
+        }
       }
 
-      const filtersOn = L.hasFilters(p);
-      const freeText = p.leftovers.length > 0;
-      let hits = [];
-      if (filtersOn) {
-        for (let level = 0; level < 4; level++) {
-          if (level === 3 && !p.genres.length && !p.tags.length) break;
-          const d = await gql(L.buildPageQuery(p, level));
-          hits = L.rankMedia(p, d.Page.media, Math.random);
-          if (level > 0 && hits.length >= 3) break;
-          if (level === 0 && hits.length >= 3) break;
-        }
+      // talk first, then the pick: a short reaction bubble, a beat, then the card
+      addBot(ack);
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        await sleep(550);
+        const t2 = addTyping();
+        await sleep(450);
+        drop(t2);
       }
-      let poolMedia = [];
-      if (freeText || !filtersOn) {
-        const pd = await gql(L.buildPoolQueries());
-        poolMedia = L.poolList(pd);
-        const cands = filtersOn ? hits.concat(poolMedia) : poolMedia;
-        hits = L.rankMedia(p, cands, Math.random);
-        if (freeText && hits.length) {
-          const matched = hits.filter(function (m) { return L.textScore(p, m) > 0; });
-          const rest = hits.filter(function (m) { return L.textScore(p, m) === 0; });
-          if (matched.length >= 3) hits = matched.concat(rest);
-        }
-      }
-      S.mode = 'search'; S.liked = null; S.likeNodes = []; S.poolAll = poolMedia; S.p = p;
-      S.ranked = hits;
-      const batch = nextPicks(3);
-      drop(typing);
-      if (!batch.length) {
-        addBot('nothing on anilist matched that one. try a mood, like "something funny and short" or "a dark samurai movie".');
-        setChips(START_CHIPS);
-        return;
-      }
-      markSeen(batch);
-      let intro;
-      if (!filtersOn) {
-        if (freeText) intro = 'reading "' + p.leftovers.join(' ') + '" against the synopses and tags. here is what fits:';
-        else if (p.surprise) intro = 'alright, closing my eyes and picking:';
-        else intro = 'did not catch a specific mood there, so here is what people rate highest:';
-      } else {
-        intro = 'got it: ' + (p.labels.length ? p.labels.join(', ') : 'anime') + '. here is what i would start with:';
-        if (p.genres.length > 1 && !(batch[0] && p.genres.every(function (g) { return (batch[0].genres || []).indexOf(g) !== -1; }))) {
-          intro += ' (loosened the ask a little to find enough)';
-        }
-      }
-      addBot(intro, batch, p);
+      markShown(pick);
+      addBot(reveal, [pick], S.p);
       setChips(PICK_CHIPS);
     } catch (e) {
       drop(typing);
@@ -332,44 +420,39 @@
     }
   }
 
-  function showMore() {
-    if (!S.p) { addBot('what are we looking for? tell me a mood or a show you liked.'); return; }
-    const batch = nextPicks(3);
-    if (!batch.length) {
-      if (S.ranked.length) {
-        addBot(S.mode === 'like'
-          ? 'that is all the close matches anilist had for that one. want me to loosen it? say "funnier" or "shorter", or start a new mood.'
-          : 'that is the whole pile for this ask. give me a new mood or a word or two more and i will dig again.');
-      } else {
-        addBot('nothing to show yet. tell me what you feel like watching.');
-      }
+  function doAnother() {
+    if (!S.p) { addBot('we have not started yet 😄 tell me a mood or a show you liked.'); setChips(START_CHIPS); return; }
+    const pick = nextPick();
+    if (!pick) {
+      addBot('that is the whole pile for this one 😅 want to tweak it (say "shorter" or "funnier") or throw me a new mood?');
+      setChips(S.mode === 'like' ? ['more like that', 'why that one', 'surprise me'] : ['shorter', 'funnier', 'surprise me']);
       return;
     }
-    markSeen(batch);
-    addBot(S.mode === 'like' ? 'a few more like that:' : 'a few more from the same pile:', batch, S.p);
+    markShown(pick);
+    addBot(S.mode === 'like' ? 'next one with the same energy 🍿' : 'next up 🍿', [pick], S.p);
     setChips(PICK_CHIPS);
   }
 
   function rejectLast(index) {
-    if (!S.p) { addBot('ok, forget that. what do you feel like watching?'); return; }
-    const m = refFor(index) || nextPicks(1)[0];
+    if (!S.p) { addBot('ok, forget that 😄 what do you feel like watching?'); setChips(START_CHIPS); return; }
+    const m = refFor(index) || nextPick();
     if (!m) { addBot('which one should i drop? say "not 2".'); return; }
     S.skip[m.id] = 1;
     S.ranked = S.ranked.filter(function (x) { return x.id !== m.id; });
-    addBot('fair, crossing off ' + titleOf(m) + '.');
-    const batch = nextPicks(2);
-    if (batch.length) {
-      markSeen(batch);
-      addBot(batch.length === 1 ? 'how about this one instead:' : 'how about these instead:', batch, S.p);
+    addBot('fair, crossing off ' + titleOf(m) + ' 🙅');
+    const pick = nextPick();
+    if (pick) {
+      markShown(pick);
+      addBot('how about this one instead 👇', [pick], S.p);
       setChips(PICK_CHIPS);
     } else {
-      addBot('that was the last one in this pile. give me a slightly different ask and i will find more.');
+      addBot('that was the last one in this pile 😅 give me a slightly different ask and i will dig again.');
       setChips(START_CHIPS);
     }
   }
 
   async function doRefine(intent) {
-    if (!S.p) { addBot('nothing to adjust yet. tell me what you are looking for first.'); return; }
+    if (!S.p) { addBot('nothing to adjust yet 😄 tell me what you are looking for first.'); setChips(START_CHIPS); return; }
     const p = applyPatch(S.p, intent.patch);
     let cands;
     if (S.mode === 'like' && S.likeNodes.length) cands = S.likeNodes;
@@ -385,95 +468,122 @@
       cands = S.poolAll.concat(S.ranked);
     }
     const ranked = L.rankMedia(p, cands, Math.random);
-    const batch = ranked.filter(function (m) { return !S.skip[m.id]; }).slice(0, 3);
-    if (!batch.length) {
-      addBot('nothing in this pile fits "' + intent.label + '". try a different word or a new mood.');
+    const pick = ranked.filter(function (m) { return !S.skip[m.id]; })[0] || null;
+    if (!pick) {
+      addBot('nothing in this pile fits "' + intent.label + '" 😕 try a different word or a new mood.');
       return;
     }
     S.p = p; S.ranked = ranked;
     newTopic();
-    markSeen(batch);
-    addBot('ok, ' + intent.label + ' it is. how about these:', batch, p);
+    markShown(pick);
+    addBot('alright, ' + intent.label + ' it is 👌 here is one:', [pick], p);
     setChips(PICK_CHIPS);
   }
 
   function showDetailBubble(m) {
-    if (!m) { addBot('which one? say "tell me about 2" or tap "more info" on a card.'); return; }
+    if (!m) { addBot('which one? say "tell me about 2" or tap "more info" on a card 🔎'); return; }
     S.detailFor = m;
-    const cover = m.coverImage && m.coverImage.large;
-    const meta = metaBits(m).map(function (b) { return '<span>' + esc(b) + '</span>'; }).join('<i>·</i>');
-    const studio = studioOf(m);
-    const desc = L.cleanDescription(m.description) || 'no synopsis on AniList for this one.';
-    const genres = (m.genres || []).slice(0, 5);
-    const tags = (m.tags || []).filter(function (t) { return !t.isMediaSpoiler; }).sort(function (a, b) { return (b.rank || 0) - (a.rank || 0); }).slice(0, 5).map(function (t) { return t.name; });
-    const stream = L.streamingLinks(m);
-    const why = L.whyText(S.p || {}, m);
-    const wrap = document.createElement('div');
-    wrap.className = 'msg bot';
-    const b = document.createElement('div');
-    b.className = 'bubble detail';
-    let html = '' +
-      '<div class="d-head">' +
-        (cover ? '<img class="d-cover" src="' + esc(cover) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') +
-        '<div>' +
-          '<h3 class="title">' + esc(titleOf(m)) + '</h3>' +
-          (romajiOf(m) ? '<p class="romaji">' + esc(romajiOf(m)) + '</p>' : '') +
-          '<p class="meta">' + meta + '</p>' +
-          (studio ? '<p class="studio">' + esc(studio) + '</p>' : '') +
-        '</div>' +
-      '</div>' +
-      '<p class="say">' + esc(desc) + '</p>' +
-      '<p class="tags">' + genres.concat(tags).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('') + '</p>' +
-      (why.length ? '<p class="say why-line">why it fits: ' + esc(why.join(', ')) + '</p>' : '') +
-      '<p class="watch">' + (stream.length
-        ? 'watch on: ' + stream.slice(0, 4).map(function (l) { return '<a class="pill" href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.site) + '</a>'; }).join('')
-        : 'no streaming link listed on its AniList page.') +
-        ' <a class="pill" href="' + esc(m.siteUrl) + '" target="_blank" rel="noopener">AniList page</a></p>';
-    b.innerHTML = html;
-    wrap.appendChild(b);
-    chatEl.appendChild(wrap);
-    scrollEnd();
-    setChips(['more like that', 'tell me about 2', 'another one', 'why that one']);
+    addDetail(m, 'all about ' + titleOf(m) + ' 📖');
   }
 
   async function doSimilar(m) {
-    if (!m) { addBot('which one? say "more like that" after i show you picks, or "more like 2".'); return; }
+    if (!m) { addBot('which one? say "more like 2" after i show you a pick 🙂'); return; }
     const typing = addTyping();
     try {
       const recs = await gql(L.buildRecsQuery(m.id));
       const nodes = ((recs.Media && recs.Media.recommendations && recs.Media.recommendations.nodes) || [])
         .filter(function (n) { return n.mediaRecommendation && n.mediaRecommendation.id !== m.id && !n.mediaRecommendation.isAdult; })
         .map(function (n) { return n.mediaRecommendation; });
-      if (!nodes.length) { drop(typing); addBot('anilist has no recommendations for ' + titleOf(m) + '. try a new mood?'); return; }
+      drop(typing);
+      if (!nodes.length) { addBot('anilist has no recommendations for ' + titleOf(m) + ' 😕 try a new mood?'); return; }
       S.mode = 'like'; S.liked = m; S.likeNodes = nodes; S.poolAll = []; S.p = L.parseQuery('');
       S.ranked = L.rankMedia(S.p, nodes, Math.random);
       newTopic();
-      const batch = nextPicks(3);
-      drop(typing);
-      markSeen(batch);
-      addBot('more like ' + titleOf(m) + ':', batch, S.p);
-      setChips(['another one', 'tell me about 2', 'more like that', 'why that one']);
+      const pick = nextPick();
+      markShown(pick);
+      addBot('more like ' + titleOf(m) + ' 😎', [pick], S.p);
+      setChips(['another one', 'why that one', 'tell me about 2', 'more like that']);
     } catch (e) {
       drop(typing);
       throw e;
     }
   }
 
+  const TEA_LINES = [
+    '☕ tea from the {world} universe: word is {a} keeps starting things and {b} keeps finishing them, and {c} is only there for the snacks 🍡',
+    '☕ ooh, fresh gossip from {world}: someone swears they saw {a} sneaking out past midnight and {b} covering for them 👀 i said nothing.',
+    '☕ {world} gossip: {a} and {b} had a whole silent standoff over the last dumpling, and {c} filmed the whole thing 📸',
+    '☕ from the {world} world: {a} is the reason the group chat never sleeps, {b} muted it ages ago, and {c} still reads everything at 3am 🕒',
+    '☕ heard this in {world}: {a} swears it was on purpose, {b} swears it was an accident, and {c} has receipts 🧾',
+    '☕ hot tea from {world}: apparently {a} has a secret snack stash and {b} found it, so {c} is now the official taste tester 🍘',
+  ];
+
+  function teaLine(world, names) {
+    const line = TEA_LINES[Math.floor(Math.random() * TEA_LINES.length)];
+    const pool = names.slice();
+    function take() { return pool.length ? pool.splice(Math.floor(Math.random() * pool.length), 1)[0] : 'someone mysterious'; }
+    return line.replace('{world}', world).replace('{a}', take()).replace('{b}', take()).replace('{c}', take());
+  }
+
+  async function teaFor(media) {
+    const d = await gql(L.buildCharactersQuery(media.id));
+    const edges = (((d.Media || {}).characters || {}).edges) || [];
+    return edges.map(function (e) { return e.node && e.node.name && e.node.name.full; }).filter(Boolean);
+  }
+
+  async function doTea() {
+    const typing = addTyping();
+    try {
+      function goodTea(m) {
+        if (!m || !m.id) return false;
+        if (m.format && /OVA|SPECIAL|MUSIC/i.test(m.format)) return false;
+        return !/provisional|\bova\b|special|recap/i.test(titleOf(m));
+      }
+      const cands = S.ranked.filter(goodTea).slice(0, 8);
+      let media = cands.length ? cands[Math.floor(Math.random() * cands.length)] : null;
+      if (!media) {
+        const d = await gql(L.buildTrendingQuery());
+        const list = ((d.Page && d.Page.media) || []).filter(function (m) { return goodTea(m) && (m.averageScore || 0) >= 65; });
+        if (list.length) {
+          media = list[Math.floor(Math.random() * list.length)];
+          S.byId[media.id] = media;
+        }
+      }
+      drop(typing);
+      if (!media) { addBot('my tea went cold 😅 ask me again in a second?'); return; }
+      const world = titleOf(media);
+      let names = [];
+      try { names = await teaFor(media); } catch (e) { names = []; }
+      if (names.length < 2) names = names.concat(['a very dramatic local', 'a suspiciously calm local', 'a local with a secret']);
+      addBot(teaLine(world, names) + '\n\nwant a pick from that world too? say "like ' + world + '" 🍵');
+      setChips(['spill the tea ☕', 'another one', 'surprise me']);
+    } catch (e) {
+      drop(typing);
+      throw e;
+    }
+  }
+
+  function greet() {
+    addBot("heyy 👋 i'm mochi, a little spirit who fell out of a tv screen and now hops between anime universes. i sip tea with the locals and come back with gossip + what to watch.\nsay \"spill the tea\" if you want the gossip ☕, or tell me a mood like \"short funny romance\" and i'll pitch you one.");
+    setChips(START_CHIPS);
+  }
+
   async function respond(text) {
     addUser(text);
     const intent = L.parseIntent(text, { hasResults: !!S.p });
     if (intent.type === 'greeting') {
-      addBot('hey! tell me what you feel like watching, a scene you want more of, or a show you liked (say "like frieren").');
+      addBot('heyy 🍡 what are we getting into tonight? i can spill some tea ☕ or find you a pick.');
       setChips(START_CHIPS);
       return;
     }
-    if (intent.type === 'thanks') { addBot('anytime. say "another one" or throw me a new mood whenever.'); return; }
+    if (intent.type === 'thanks') { addBot('anytime 😌 say "another one" or throw me a new mood whenever.'); setChips(PICK_CHIPS); return; }
     if (intent.type === 'help') {
-      addBot('i pick anime from anilist and remember the conversation. things you can say: a mood ("something cozy and short"), a scene ("anime about a girl who becomes a demon slayer"), a show you liked ("like frieren"), then follow up with "another one", "why that one", "shorter", "funnier", "not 2", "tell me about 2", or "more like that".');
+      addBot('i am mochi, a spirit who hops anime worlds 🍡 i bring back gossip ("spill the tea ☕") and picks from anilist. say a mood ("something cozy and short"), a scene ("anime about a girl who becomes a demon slayer") or a show you liked ("like frieren"). then follow up with "another one", "why that one", "shorter", "funnier" or "more like that".');
       setChips(START_CHIPS);
       return;
     }
-    if (intent.type === 'more') { showMore(); return; }
+    if (intent.type === 'tea') { await doTea(); return; }
+    if (intent.type === 'more') { doAnother(); return; }
     if (intent.type === 'reject') { rejectLast(intent.index); return; }
     if (intent.type === 'refine') { await doRefine(intent); return; }
     if (intent.type === 'detail') { showDetailBubble(refFor(intent.index)); return; }
@@ -483,9 +593,9 @@
 
   function friendlyError(e) {
     const msg = e && e.message;
-    if (msg === 'net') return 'i could not reach AniList. check your internet and try again.';
-    if (msg === 'slow') return 'AniList asked us to slow down for a second. give it a few seconds and say it again.';
-    return 'AniList did not answer properly (' + msg + '). try again in a moment.';
+    if (msg === 'net') return 'i could not reach AniList 😕 check your internet and try again.';
+    if (msg === 'slow') return 'AniList asked us to slow down for a second 😅 give it a few seconds and say it again.';
+    return 'AniList did not answer properly (' + msg + ') 😕 try again in a moment.';
   }
 
   async function handle(text) {
@@ -500,6 +610,15 @@
       setBusy(false);
       try { box.focus(); } catch (e) {}
     }
+  }
+
+  function freshChat() {
+    if (S.busy) return;
+    chatEl.innerHTML = '';
+    S.mode = null; S.p = null; S.poolAll = []; S.likeNodes = []; S.liked = null;
+    S.ranked = []; newTopic(); S.byId = {};
+    greet();
+    try { box.focus(); } catch (e) {}
   }
 
   form.addEventListener('submit', function (ev) {
@@ -518,9 +637,8 @@
     const m = S.byId[b.getAttribute('data-info')];
     if (m) showDetailBubble(m);
   });
+  freshBtn.addEventListener('click', freshChat);
 
-  // first paint
-  addBot('hey, i am your anime desk. tell me a mood, a scene you want more of, or a show you already liked. i remember the conversation, so you can keep talking: "another one", "shorter", "funnier", "why that one", "tell me about 2", "more like that".');
-  setChips(START_CHIPS);
+  greet();
   try { box.focus(); } catch (e) {}
 })();

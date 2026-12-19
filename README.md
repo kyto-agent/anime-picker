@@ -1,6 +1,6 @@
-# anime chat (anime picker)
+# mochi · anime worlds (anime picker)
 
-a chat that talks anime with you: tell it a mood, a scene, or a show you liked, and it keeps the conversation going. real titles from [AniList](https://anilist.co)'s free public GraphQL api, no api key, no login, no build step.
+mochi is a little spirit who fell out of a tv screen and hops between anime universes, bringing back gossip ("tea") and picks. a chat that talks anime with you: tell it a mood, a scene, or a show you liked, and it keeps the conversation going. real titles from [AniList](https://anilist.co)'s free public GraphQL api, no api key, no login, no build step.
 
 live: https://kyto.devanshx.com/anime-picker/
 
@@ -9,6 +9,7 @@ live: https://kyto.devanshx.com/anime-picker/
 - follow up: `another one`, `shorter`, `funnier`, `sadder`, `cozier`, `darker`, `make it a movie`, `older ones`, `not 2` / `no` / `skip`
 - ask about a pick: `why that one`, `tell me about 2`, `where can i watch it`, or tap `more info` on a card (shows synopsis, tags, studio and streaming links)
 - dig sideways: `more like that` / `more like 2`
+- gossip: `spill the tea ☕` / `any gossip?` (in-character tea brewed from a real AniList cast list; the app is a roleplay character)
 
 follow-ups reuse the pool already fetched, so they are instant and don't hit the api again.
 
