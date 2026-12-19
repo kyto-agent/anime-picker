@@ -1,0 +1,124 @@
+// run: node test/logic.test.js
+const L = require('../logic.js');
+const assert = require('assert');
+let n = 0;
+function ok(name, fn) { fn(); n++; console.log('ok', name); }
+
+ok('plain genres', () => {
+  const p = L.parseQuery('romance comedy');
+  assert.deepStrictEqual(p.genres.sort(), ['Comedy', 'Romance']);
+  assert.strictEqual(p.like, null);
+});
+ok('mood words', () => {
+  const p = L.parseQuery('something funny and short');
+  assert(p.genres.includes('Comedy'));
+  assert.strictEqual(p.maxEp, 14);
+});
+ok('slice of life phrase not split', () => {
+  const p = L.parseQuery('chill slice of life');
+  assert(p.genres.includes('Slice of Life'));
+  assert.strictEqual(p.maxEp, null);
+});
+ok('isekai tag', () => {
+  const p = L.parseQuery('isekai');
+  assert.deepStrictEqual(p.tags, ['Isekai']);
+  assert.strictEqual(L.hasFilters(p), true);
+});
+ok('like title', () => {
+  assert.strictEqual(L.parseQuery('like frieren').like, 'frieren');
+  assert.strictEqual(L.parseQuery('something like attack on titan').like, 'attack on titan');
+  assert.strictEqual(L.parseQuery('anime similar to one piece').like, 'one piece');
+});
+ok('"i like funny" is a mood not a title', () => {
+  const p = L.parseQuery('i like funny anime');
+  assert.strictEqual(p.like, null);
+  assert(p.genres.includes('Comedy'));
+});
+ok('movie', () => {
+  const p = L.parseQuery('action movie');
+  assert.strictEqual(p.format, 'MOVIE');
+  assert.strictEqual(p.maxEp, null);
+});
+ok('90s and old', () => {
+  const p = L.parseQuery('90s');
+  assert.strictEqual(p.yearFrom, 1990); assert.strictEqual(p.yearTo, 1999);
+  assert.deepStrictEqual(L.parseQuery('sad old anime').genres, ['Drama']);
+});
+ok('surprise / empty text', () => {
+  assert.strictEqual(L.parseQuery('surprise me').surprise, true);
+  assert.strictEqual(L.hasFilters(L.parseQuery('')), false);
+  assert.strictEqual(L.hasFilters(L.parseQuery('asdf qwer')), false);
+});
+ok('query shape', () => {
+  const p = L.parseQuery('dark samurai movie');
+  const q = L.buildPageQuery(p, 0);
+  assert(q.query.includes('genre_in: $genres') === false);
+  assert(q.query.includes('tag_in: $tags'));
+  assert.strictEqual(q.variables.format, 'MOVIE');
+  assert.strictEqual(q.variables.isAdult, false);
+  const q2 = L.buildPageQuery(L.parseQuery('90s'), 0);
+  assert.strictEqual(q2.variables.yearFrom, 19900101);
+  assert.strictEqual(q2.variables.yearTo, 19991231);
+  const q3 = L.buildPageQuery(L.parseQuery('romance comedy'), 1);
+  assert.deepStrictEqual(q3.variables.genres, ['Romance']);
+});
+ok('rank filters long shows & adult', () => {
+  const p = L.parseQuery('short');
+  const list = [
+    { id: 1, episodes: 12, averageScore: 80, popularity: 1000, genres: [], tags: [] },
+    { id: 2, episodes: 100, averageScore: 90, popularity: 1000, genres: [], tags: [] },
+    { id: 3, episodes: 12, averageScore: 85, popularity: 1000, isAdult: true },
+    { id: 1, episodes: 12, averageScore: 80, popularity: 1000, genres: [], tags: [] },
+  ];
+  const r = L.rankMedia(p, list, () => 0.5);
+  assert.deepStrictEqual(r.map(x => x.id), [1]);
+});
+ok('higher score wins at same popularity', () => {
+  const p = L.parseQuery('action');
+  const list = [
+    { id: 1, averageScore: 70, popularity: 5000, genres: ['Action'], tags: [] },
+    { id: 2, averageScore: 88, popularity: 5000, genres: ['Action'], tags: [] },
+  ];
+  assert.strictEqual(L.rankMedia(p, list, () => 0.5)[0].id, 2);
+});
+ok('clean description', () => {
+  const d = L.cleanDescription('Hello<br><br>world (Source: Manga) [Written by x]');
+  assert.strictEqual(d, 'Hello world');
+});
+ok('why text', () => {
+  const p = L.parseQuery('romance comedy');
+  const w = L.whyText(p, { genres: ['Comedy', 'Drama', 'Romance'], tags: [] });
+  assert.deepStrictEqual(w, ['comedy', 'romance']);
+});
+
+(async () => {
+  // live smoke: the generated queries must be accepted by anilist
+  const post = async (q) => {
+    const r = await fetch('https://graphql.anilist.co', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(q) });
+    return r.json();
+  };
+  for (const text of ['short funny romance', 'dark samurai', 'isekai', 'sad 90s', 'action movie', 'underrated fantasy', 'surprise me']) {
+    const p = L.parseQuery(text);
+    let data = null;
+    for (let level = 0; level < 4; level++) {
+      const j = await post(L.buildPageQuery(p, level));
+      if (j.errors) throw new Error(text + ' -> ' + JSON.stringify(j.errors));
+      if (!data) data = j;
+      const media = j.data.Page.media;
+      if (L.rankMedia(p, media).length) { data = j; break; }
+    }
+    const ranked = L.rankMedia(p, data.data.Page.media);
+    assert(ranked.length > 0, text + ' returned nothing');
+    console.log('live', JSON.stringify(text), '->', ranked.slice(0, 2).map(m => m.title.romaji).join(' | '));
+    n++;
+  }
+  const s = await post(L.buildLikeSearch('Frieren'));
+  if (s.errors) throw new Error(JSON.stringify(s.errors));
+  const rq = await post(L.buildRecsQuery(s.data.Media.id));
+  if (rq.errors) throw new Error(JSON.stringify(rq.errors));
+  const recs = L.rankMedia(L.parseQuery('like frieren'), rq.data.Media.recommendations.nodes.map(x => x.mediaRecommendation), () => 0.5);
+  assert(recs.length > 0);
+  console.log('live like frieren ->', recs.slice(0, 3).map(m => m.title.romaji).join(' | '));
+  n++;
+  console.log('\n' + n + ' checks passed');
+})().catch(e => { console.error('FAIL', e); process.exit(1); });

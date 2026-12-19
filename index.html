@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>anime picker · what should i watch?</title>
+<meta name="description" content="Tell it your mood, how long, or a show you liked. It picks something from AniList.">
+<meta name="theme-color" content="#f3eee3">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%23f2c14e%27 stroke=%27%231c1a17%27 stroke-width=%273%27/%3E%3Cpath d=%27M11 9l12 7-12 7z%27 fill=%27%231c1a17%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <p class="kicker">a tiny recommendation desk</p>
+    <h1>what should i watch?</h1>
+    <p class="lede">type a mood, a length, a decade, or a show you already liked. it pulls real picks from AniList, no sign up, no login.</p>
+  </header>
+
+  <form id="findForm" class="ask" autocomplete="off">
+    <label class="sr-only" for="want">what do you feel like watching</label>
+    <div class="row">
+      <input id="want" name="want" type="text" maxlength="120" placeholder="short funny romance, dark samurai, like frieren…" enterkeyhint="search" spellcheck="false">
+      <button id="findBtn" type="submit">find me one</button>
+    </div>
+    <div class="chips" aria-label="example asks">
+      <button type="button" class="chip" data-q="short funny romance">short funny romance</button>
+      <button type="button" class="chip" data-q="action movie">action movie</button>
+      <button type="button" class="chip" data-q="cozy slice of life">cozy slice of life</button>
+      <button type="button" class="chip" data-q="dark samurai">dark samurai</button>
+      <button type="button" class="chip" data-q="isekai">isekai</button>
+      <button type="button" class="chip" data-q="sad 90s anime">sad 90s anime</button>
+      <button type="button" class="chip" data-q="like frieren">like frieren</button>
+      <button type="button" class="chip" data-q="surprise me">surprise me</button>
+    </div>
+  </form>
+
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+  <p id="heard" class="heard"></p>
+  <section id="results" class="results" aria-live="polite"></section>
+  <button id="moreBtn" class="more" type="button" hidden>show more</button>
+
+  <footer class="bottom">
+    <p>data comes live from <a href="https://anilist.co" target="_blank" rel="noopener">AniList</a>'s free public api. scores are out of 100. adult titles are left out.</p>
+  </footer>
+</main>
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
