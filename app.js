@@ -168,21 +168,34 @@
         }
       } else {
         const filtersOn = L.hasFilters(p);
-        let data = null;
+        const freeText = p.leftovers.length > 0;
         let hits = [];
-        for (let level = 0; level < 4; level++) {
-          if (!filtersOn && level > 0) break;
-          if (level === 3 && !p.genres.length && !p.tags.length) break;
-          const d = await gql(L.buildPageQuery(p, level));
-          if (!data) data = d;
-          hits = L.rankMedia(p, d.Page.media, Math.random);
-          if (filtersOn && level > 0 && hits.length >= 3) { data = d; break; }
-          if (!filtersOn) { data = d; break; }
-          if (level === 0 && hits.length >= 3) break;
+        if (filtersOn) {
+          for (let level = 0; level < 4; level++) {
+            if (level === 3 && !p.genres.length && !p.tags.length) break;
+            const d = await gql(L.buildPageQuery(p, level));
+            hits = L.rankMedia(p, d.Page.media, Math.random);
+            if (level > 0 && hits.length >= 3) break;
+            if (level === 0 && hits.length >= 3) break;
+          }
+        }
+        // free-form asks (or a pure "surprise me") also search the broad pool and
+        // score every title against the words the fixed dictionary did not know.
+        if (freeText || !filtersOn) {
+          const pd = await gql(L.buildPoolQueries());
+          const poolMedia = L.poolList(pd);
+          const cands = filtersOn ? hits.concat(poolMedia) : poolMedia;
+          hits = L.rankMedia(p, cands, Math.random);
+          if (freeText && hits.length) {
+            const matched = hits.filter(function (m) { return L.textScore(p, m) > 0; });
+            const rest = hits.filter(function (m) { return L.textScore(p, m) === 0; });
+            if (matched.length >= 3) hits = matched.concat(rest);
+          }
         }
         list = hits;
         if (!filtersOn) {
-          headline = p.surprise ? 'surprise picks from the high rated pile' : 'did not catch a mood there, so here is what people rate highest';
+          if (freeText) headline = 'found by reading the whole ask';
+          else headline = p.surprise ? 'surprise picks from the high rated pile' : 'did not catch a mood there, so here is what people rate highest';
         } else {
           headline = 'picked for: ' + (p.labels.length ? p.labels.join(', ') : q);
           if (p.genres.length > 1 && !(hits[0] && p.genres.every(function (g) { return (hits[0].genres || []).indexOf(g) !== -1; }))) {

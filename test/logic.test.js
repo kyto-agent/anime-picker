@@ -104,6 +104,20 @@ ok('fuzzy title matching', () => {
   assert.strictEqual(L.bestTitleMatch('zzzz qqqq', [{ id: 1, title: { english: 'Attack on Titan' } }]), null);
 });
 
+ok('reads free-form sentences', () => {
+  const p = L.parseQuery('anime about a girl who becomes a demon slayer');
+  assert.strictEqual(p.like, null);
+  assert(p.tags.includes('Demons'));
+  assert(p.leftovers.includes('girl') && p.leftovers.includes('slayer'), JSON.stringify(p.leftovers));
+  const hit = L.textScore(p, { title: { english: 'Demon Slayer', romaji: 'Kimetsu no Yaiba' }, genres: ['Action'], tags: [{ name: 'Demons' }], description: 'A girl becomes a demon slayer to save her family.' });
+  const miss = L.textScore(p, { title: { english: 'K-On!' }, genres: ['Comedy'], tags: [{ name: 'Music' }], description: 'Four girls start a band after school.' });
+  assert(hit > miss && hit > 5, 'hit ' + hit + ' miss ' + miss);
+  assert(L.parseQuery('funy rommance').genres.sort().join() === 'Comedy,Romance');
+  assert(L.parseQuery('anime where the mc is op').softTags.includes('Super Power'));
+  assert(L.parseQuery('i want a cozy show with friends').softTags.includes('Found Family'));
+  assert.deepStrictEqual(L.parseQuery('like frieren').leftovers, []);
+});
+
 (async () => {
   // live smoke: the generated queries must be accepted by anilist
   const post = async (q) => {
@@ -151,6 +165,18 @@ ok('fuzzy title matching', () => {
     }
     assert(best, 'typo fallback found nothing for ' + typo);
     console.log('live typo', JSON.stringify(typo), '->', best.media.title.english || best.media.title.romaji, best.score.toFixed(2));
+    n++;
+  }
+  // free-form asks: one pool fetch, matched by synopsis/tags/title
+  const pd = await post(L.buildPoolQueries());
+  if (pd.errors) throw new Error(JSON.stringify(pd.errors));
+  const poolMedia = L.poolList(pd.data);
+  assert(poolMedia.length > 100, 'pool too small: ' + poolMedia.length);
+  for (const text of ['anime about a girl who becomes a demon slayer', 'anime about kids trapped in a video game', 'anime about a detective who solves impossible murders']) {
+    const p = L.parseQuery(text);
+    const ranked = L.rankMedia(p, poolMedia, () => 0.5);
+    assert(ranked.length > 0);
+    console.log('live free text', JSON.stringify(text), '->', ranked.slice(0, 3).map(m => (m.title.english || m.title.romaji)).join(' | '));
     n++;
   }
   console.log('\n' + n + ' checks passed');

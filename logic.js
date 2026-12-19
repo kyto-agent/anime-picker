@@ -1,5 +1,6 @@
-// turns plain english ("short funny romance", "dark samurai", "like frieren")
-// into anilist filters, and ranks what comes back. works in browser + node.
+// turns plain english ("short funny romance", "dark samurai", "like frieren",
+// "anime about a girl who becomes a demon slayer") into anilist filters and
+// ranks what comes back. works in browser + node.
 (function (root) {
   const GENRE_WORDS = [
     ['slice of life', 'Slice of Life'], ['sci-fi', 'Sci-Fi'], ['science fiction', 'Sci-Fi'],
@@ -10,42 +11,82 @@
     ['mecha', 'Mecha'], ['music', 'Music'], ['musical', 'Music'],
   ];
   const TAG_WORDS = [
-    ['isekai', 'Isekai'], ['another world', 'Isekai'], ['reincarnated', 'Isekai'],
+    ['isekai', 'Isekai'], ['another world', 'Isekai'], ['other world', 'Isekai'], ['reincarnated', 'Isekai'],
     ['time travel', 'Time Loop'], ['time loop', 'Time Loop'],
-    ['vampire', 'Vampire'], ['zombie', 'Zombie'], ['zombies', 'Zombie'],
+    ['vampire', 'Vampire'], ['vampires', 'Vampire'], ['zombie', 'Zombie'], ['zombies', 'Zombie'],
     ['cyberpunk', 'Cyberpunk'], ['post-apocalyptic', 'Post-Apocalyptic'], ['post apocalyptic', 'Post-Apocalyptic'],
-    ['apocalypse', 'Post-Apocalyptic'], ['samurai', 'Samurai'], ['ninja', 'Ninja'],
-    ['pirate', 'Pirates'], ['pirates', 'Pirates'], ['cooking', 'Food'], ['food', 'Food'],
+    ['apocalypse', 'Post-Apocalyptic'], ['samurai', 'Samurai'], ['ninja', 'Ninja'], ['ninjas', 'Ninja'],
+    ['pirate', 'Pirates'], ['pirates', 'Pirates'], ['cooking', 'Food'], ['food', 'Food'], ['chef', 'Food'],
     ['detective', 'Detective'], ['mafia', 'Mafia'], ['yakuza', 'Yakuza'],
     ['gambling', 'Gambling'], ['video game', 'Video Games'], ['video games', 'Video Games'], ['gaming', 'Video Games'],
-    ['virtual world', 'Virtual World'], ['survival', 'Survival'], ['space', 'Space'],
+    ['virtual world', 'Virtual World'], ['survival', 'Survival'], ['space', 'Space'], ['spaceship', 'Space'],
     ['superpower', 'Super Power'], ['superpowers', 'Super Power'], ['super power', 'Super Power'],
     ['found family', 'Found Family'], ['coming of age', 'Coming of Age'],
     ['female lead', 'Female Protagonist'], ['female protagonist', 'Female Protagonist'],
-    ['male lead', 'Male Protagonist'], ['school', 'School'], ['high school', 'School'],
+    ['male lead', 'Male Protagonist'], ['school', 'School'], ['high school', 'School'], ['highschool', 'School'],
     ['school club', 'School Club'], ['idol', 'Idol'], ['band', 'Band'],
     ['historical', 'Historical'], ['war', 'War'], ['military', 'Military'],
     ['parody', 'Parody'], ['gore', 'Gore'], ['tragedy', 'Tragedy'],
-    ['dragons', 'Dragons'], ['demons', 'Demons'], ['ghosts', 'Ghost'], ['magic', 'Magic'],
+    ['dragons', 'Dragons'], ['dragon', 'Dragons'], ['demons', 'Demons'], ['demon', 'Demons'],
+    ['ghosts', 'Ghost'], ['ghost', 'Ghost'], ['magic', 'Magic'], ['magical', 'Magic'],
+    ['anti hero', 'Anti-Hero'], ['antihero', 'Anti-Hero'], ['villain', 'Anti-Hero'], ['villainess', 'Villainess'],
+    ['time manipulation', 'Time Manipulation'], ['rebirth', 'Reincarnation'], ['reincarnation', 'Reincarnation'],
+    ['death game', 'Death Game'], ['battle royale', 'Battle Royale'], ['dystopia', 'Dystopian'], ['dystopian', 'Dystopian'],
+    ['martial arts', 'Martial Arts'], ['guns', 'Guns'], ['swordplay', 'Swordplay'],
+    ['steampunk', 'Steampunk'], ['kaiju', 'Kaiju'], ['dinosaurs', 'Dinosaurs'], ['dinosaur', 'Dinosaurs'],
+    ['vikings', 'Vikings'], ['viking', 'Vikings'], ['cowboys', 'Cowboys'], ['cowboy', 'Cowboys'],
+    ['maid', 'Maids'], ['maids', 'Maids'], ['angels', 'Angels'], ['gods', 'Gods'], ['god', 'Gods'],
+    ['youkai', 'Youkai'], ['mermaid', 'Mermaid'], ['witches', 'Witch'], ['witch', 'Witch'],
+    ['hacking', 'Software Development'], ['programming', 'Software Development'], ['software', 'Software Development'],
+    ['android', 'Cyborg'], ['robots', 'Robots'], ['robot', 'Robots'], ['artificial intelligence', 'Artificial Intelligence'],
+    ['ai', 'Artificial Intelligence'], ['philosophy', 'Philosophy'], ['philosophical', 'Philosophy'],
+    ['college', 'College'], ['university', 'College'], ['office', 'Work'], ['office job', 'Work'],
+    ['family', 'Family Life'], ['marriage', 'Marriage'], ['love triangle', 'Love Triangle'],
+    ['cheating', 'Cheating'], ['bullying', 'Bullying'], ['revenge', 'Revenge'], ['betrayal', 'Revenge'],
+    ['assassin', 'Assassins'], ['assassins', 'Assassins'], ['hitman', 'Assassins'],
+    ['prison', 'Prison'], ['police', 'Police'], ['crime', 'Crime'], ['conspiracy', 'Conspiracy'],
+    ['politics', 'Politics'], ['religion', 'Religion'], ['age gap', 'Age Gap'],
+    ['music', 'Music'], ['idols', 'Idol'], ['acting', 'Acting'], ['filmmaking', 'Filmmaking'],
+    ['photography', 'Photography'], ['calligraphy', 'Calligraphy'], ['fashion', 'Fashion'], ['crafts', 'Crafts'],
+    ['anime', ''], ['otaku', 'Otaku Culture'], ['cosplay', 'Cosplay'],
   ];
   // vibe words: a genre plus sometimes a soft tag that nudges ranking, never blocks results
   const MOOD_WORDS = [
     ['funny', { g: ['Comedy'] }], ['fun', { g: ['Comedy'] }], ['laugh', { g: ['Comedy'] }],
     ['hilarious', { g: ['Comedy'] }], ['humour', { g: ['Comedy'] }], ['humor', { g: ['Comedy'] }],
+    ['slapstick', { g: ['Comedy'], soft: ['Slapstick'] }], ['silly', { g: ['Comedy'], soft: ['Surreal Comedy'] }],
     ['sad', { g: ['Drama'], soft: ['Tragedy'] }], ['cry', { g: ['Drama'], soft: ['Tragedy'] }],
     ['emotional', { g: ['Drama'], soft: ['Tragedy'] }], ['tearjerker', { g: ['Drama'], soft: ['Tragedy'] }],
+    ['heartbreaking', { g: ['Drama'], soft: ['Tragedy'] }], ['depressing', { soft: ['Tragedy'] }],
     ['scary', { g: ['Horror'] }], ['creepy', { g: ['Horror'] }], ['spooky', { g: ['Horror'] }],
+    ['terrifying', { g: ['Horror'] }], ['frightening', { g: ['Horror'] }],
     ['chill', { g: ['Slice of Life'], soft: ['Iyashikei'] }], ['cozy', { g: ['Slice of Life'], soft: ['Iyashikei'] }],
-    ['relaxing', { g: ['Slice of Life'], soft: ['Iyashikei'] }], ['calm', { g: ['Slice of Life'], soft: ['Iyashikei'] }],
+    ['cosy', { g: ['Slice of Life'], soft: ['Iyashikei'] }], ['relaxing', { g: ['Slice of Life'], soft: ['Iyashikei'] }],
+    ['calm', { g: ['Slice of Life'], soft: ['Iyashikei'] }], ['peaceful', { g: ['Slice of Life'], soft: ['Iyashikei'] }],
     ['wholesome', { g: ['Slice of Life'], soft: ['Iyashikei', 'Found Family'] }],
-    ['comforting', { g: ['Slice of Life'], soft: ['Iyashikei'] }],
-    ['romantic', { g: ['Romance'] }], ['love', { g: ['Romance'] }],
+    ['comforting', { g: ['Slice of Life'], soft: ['Iyashikei'] }], ['healing', { g: ['Slice of Life'], soft: ['Iyashikei'] }],
+    ['cute', { soft: ['Cute Girls Doing Cute Things'] }], ['girls doing cute things', { soft: ['Cute Girls Doing Cute Things'] }],
+    ['romantic', { g: ['Romance'] }], ['love', { g: ['Romance'] }], ['romcom', { g: ['Romance', 'Comedy'] }],
+    ['rom com', { g: ['Romance', 'Comedy'] }], ['romantic comedy', { g: ['Romance', 'Comedy'] }],
     ['dark', { soft: ['Tragedy', 'Gore'] }], ['gritty', { soft: ['Tragedy', 'Gore'] }], ['grim', { soft: ['Tragedy', 'Gore'] }],
+    ['dark fantasy', { g: ['Fantasy'], soft: ['Tragedy', 'Gore'] }],
     ['epic', { g: ['Action', 'Adventure'] }], ['hype', { g: ['Action'] }], ['intense', { g: ['Thriller'] }],
     ['suspense', { g: ['Thriller'] }], ['mysterious', { g: ['Mystery'] }], ['mindfuck', { g: ['Psychological'], soft: ['Time Loop'] }],
-    ['twist', { g: ['Psychological'] }], ['whodunit', { g: ['Mystery'] }],
+    ['mind blowing', { g: ['Psychological'], soft: ['Memory Manipulation'] }], ['mind bending', { g: ['Psychological'] }],
+    ['twist', { g: ['Psychological'] }], ['whodunit', { g: ['Mystery'] }], ['murder mystery', { g: ['Mystery'], soft: ['Crime'] }],
     ['space', { g: ['Sci-Fi'], soft: ['Space'] }], ['magical', { g: ['Fantasy'] }],
-    ['fighting', { g: ['Action'] }], ['fight', { g: ['Action'] }], ['sword', { soft: ['Swordplay'] }], ['swords', { soft: ['Swordplay'] }],
+    ['fighting', { g: ['Action'] }], ['fight', { g: ['Action'] }], ['battles', { g: ['Action'] }],
+    ['sword', { soft: ['Swordplay'] }], ['swords', { soft: ['Swordplay'] }],
+    ['overpowered', { g: ['Action'], soft: ['Super Power'] }], ['op mc', { g: ['Action'], soft: ['Super Power'] }],
+    ['op main', { g: ['Action'], soft: ['Super Power'] }], ['op', { g: ['Action'], soft: ['Super Power'] }], ['strong mc', { g: ['Action'], soft: ['Super Power'] }],
+    ['friends', { soft: ['Found Family'] }], ['friendship', { soft: ['Found Family'] }],
+    ['strong lead', { g: ['Action'], soft: ['Super Power'] }], ['super strong', { g: ['Action'], soft: ['Super Power'] }],
+    ['shounen', { g: ['Action'], soft: ['Shounen'] }], ['shonen', { g: ['Action'], soft: ['Shounen'] }],
+    ['shoujo', { soft: ['Shoujo'] }], ['shojo', { soft: ['Shoujo'] }], ['seinen', { soft: ['Seinen'] }],
+    ['seinen', { soft: ['Seinen'] }], ['josei', { soft: ['Josei'] }],
+    ['deep', { soft: ['Philosophy', 'Drama'] }], ['thought provoking', { soft: ['Philosophy'] }],
+    ['weird', { soft: ['Surreal Comedy', 'Psychological'] }], ['trippy', { soft: ['Surreal Comedy', 'Psychological'] }],
+    ['confusing', { g: ['Psychological'] }], ['makes you think', { soft: ['Philosophy'] }],
     ['short', { maxEp: 14, label: 'short (14 eps or less)' }],
     ['quick', { maxEp: 14, label: 'short (14 eps or less)' }],
     ['long', { minEp: 26, label: 'long (26+ eps)' }], ['binge', { minEp: 26, label: 'long (26+ eps)' }],
@@ -55,12 +96,40 @@
     ['old', { yearTo: 2010, label: 'from 2010 or earlier' }], ['classic', { yearTo: 2012, label: 'from 2012 or earlier' }],
     ['retro', { yearTo: 2005, label: 'from 2005 or earlier' }],
     ['90s', { yearFrom: 1990, yearTo: 1999, label: 'the 90s' }], ['80s', { yearFrom: 1980, yearTo: 1989, label: 'the 80s' }],
-    ['2000s', { yearFrom: 2000, yearTo: 2009, label: 'the 2000s' }],
+    ['2000s', { yearFrom: 2000, yearTo: 2009, label: 'the 2000s' }], ['2010s', { yearFrom: 2010, yearTo: 2019, label: 'the 2010s' }],
     ['popular', { popular: true, label: 'popular' }], ['famous', { popular: true, label: 'popular' }],
     ['best', { popular: true, label: 'popular' }], ['top', { popular: true, label: 'popular' }],
     ['underrated', { underrated: true, label: 'underrated' }], ['hidden gem', { underrated: true, label: 'underrated' }],
     ['under appreciated', { underrated: true, label: 'underrated' }],
   ];
+
+  // filler words that carry no taste signal, so they never count as "content words"
+  // the user wanted matched against a synopsis
+  const STOPWORDS = ('a an the and or but if of to in on at by for from with without into onto over under about ' +
+    'is are was were be been being am do does did have has had having ' +
+    'i me my mine we us our you your he him his she her they them their it its this that these those ' +
+    'who whom whose which what when where why how ' +
+    'can could will would should may might must shall ' +
+    'not no yes so very really just too also more most much many some any all each every other another such ' +
+    'like likes liked want wants wanted need needs needed ' +
+    'watch watching see seeing find finding show showing tell telling give giving suggest suggestion suggestions recommend recommendation recommendations ' +
+    'please pls plz hey hi hello ok okay yeah yep ' +
+    'something anything someone anyone somewhere thing things stuff kind sort type ' +
+    'anime animé series show shows cartoon cartoons film films movie movies ' +
+    'good great nice cool awesome best better feel feels feeling vibe vibes mood ' +
+    'plot plots character characters people person ' +
+    'about around where when who which that this ' +
+    'make makes making made get gets got getting go goes going went ' +
+    'there here then than now ever never always still even ' +
+    'long time new old watchable ' +
+    'in mood for looking search looking ' +
+    'have having has had ' +
+    'idk dunno maybe probably ' +
+    'one ones lot lots bit little ' +
+    'i\'m im ive i\'ve dont don\'t doesnt doesn\'t didnt didn\'t cant can\'t wont won\'t ' +
+    'mc protagonist lead').split(/\s+/);
+  const STOP = {};
+  STOPWORDS.forEach(function (w) { if (w) STOP[w] = 1; });
 
   function uniq(a) { return a.filter(function (v, i) { return a.indexOf(v) === i; }); }
 
@@ -71,11 +140,12 @@
       raw: raw, genres: [], tags: [], softTags: [], format: null,
       maxEp: null, minEp: null, yearFrom: null, yearTo: null,
       popular: false, underrated: false, surprise: false, like: null, labels: [],
+      leftovers: [],
     };
     // "like frieren" / "something like frieren" / "similar to ..." goes down a separate path.
     // "i like funny anime" is a mood, not a title, so plain "like" only counts at the start.
-    const liked = raw.match(/\b(?:similar to|same vibe as|in the vein of)\s+(.{2,60})$/i)
-      || raw.match(/^\s*(?:something |anime |shows? |suggestions? )?like\s+(.{2,60})$/i);
+    const liked = raw.match(/\b(?:similar to|same vibe as|in the vein of|reminds? me of)\s+(.{2,60})$/i)
+      || raw.match(/^\s*(?:something |anime |shows? |suggestions? |anything )?like\s+(.{2,60})$/i);
     if (liked) {
       p.like = liked[1].replace(/[?.!]+$/, '').trim();
       p.labels.push('similar to ' + p.like);
@@ -86,10 +156,10 @@
     }
     let used = text;
     function eat(phrase) {
-      const needle = ' ' + phrase.replace('-', ' ') + ' ';
+      const needle = phrase.replace(/-/g, ' ');
       const hay = used.replace(/-/g, ' ');
-      if (hay.indexOf(' ' + phrase.replace(/-/g, ' ') + ' ') !== -1) {
-        used = hay.split(' ' + phrase.replace(/-/g, ' ') + ' ').join(' ');
+      if (hay.indexOf(' ' + needle + ' ') !== -1) {
+        used = hay.split(' ' + needle + ' ').join(' ');
         return true;
       }
       return false;
@@ -101,10 +171,9 @@
       .concat(TAG_WORDS.map(function (w) { return { k: w[0], kind: 'tag', v: w[1] }; }))
       .sort(function (a, b) { return b.k.length - a.k.length; });
 
-    for (const w of all) {
-      if (!eat(w.k)) continue;
+    function apply(w) {
       if (w.kind === 'genre') { p.genres.push(w.v); p.labels.push(w.v); }
-      else if (w.kind === 'tag') { p.tags.push(w.v); p.labels.push(w.v); }
+      else if (w.kind === 'tag') { if (w.v) { p.tags.push(w.v); p.labels.push(w.v); } }
       else {
         const v = w.v;
         if (v.g) { v.g.forEach(function (g) { p.genres.push(g); }); }
@@ -120,6 +189,42 @@
         else if (w.k !== 'love' && w.k !== 'fun' && w.k !== 'fight') p.labels.push(w.k);
       }
     }
+
+    for (const w of all) {
+      if (!eat(w.k)) continue;
+      apply(w);
+    }
+
+    // fuzzy pass on the words that are left: typos like "rommance" or "funy"
+    // still land on a dictionary word instead of being thrown away.
+    if (!p.like) {
+      let tokens = used.split(' ').filter(function (t) { return t.length >= 4; });
+      const fuzz = [];
+      for (let i = 0; i < tokens.length; i++) {
+        const t = tokens[i];
+        if (STOP[t]) continue;
+        let bestKey = null, bestD = 99;
+        for (let j = 0; j < all.length; j++) {
+          const k = all[j].k;
+          if (k.indexOf(' ') !== -1) continue;
+          if (Math.abs(k.length - t.length) > 1) continue;
+          const d = lev(t, k);
+          if (d < bestD && d <= (k.length >= 6 ? 2 : 1)) { bestD = d; bestKey = all[j]; }
+        }
+        if (bestKey) fuzz.push(bestKey);
+      }
+      if (fuzz.length) {
+        const seen = {};
+        fuzz.forEach(function (w) { if (!seen[w.k]) { seen[w.k] = 1; apply(w); } });
+        used = tokens.filter(function (t) { return !STOP[t] && !fuzz.some(function (w) { return lev(t, w.k) <= 1; }); }).join(' ');
+      }
+    }
+
+    // whatever is left over is the part of the sentence the dictionary did not
+    // recognise. we keep it and match it against titles, synopsis and tags later.
+    const left = used.split(' ').filter(function (t) { return t.length >= 3 && !STOP[t] && !/^\d+$/.test(t); });
+    p.leftovers = p.like ? [] : uniq(left);
+
     p.genres = uniq(p.genres);
     p.softTags = uniq(p.softTags).filter(function (t) { return p.tags.indexOf(t) === -1; });
     p.labels = uniq(p.labels);
@@ -173,11 +278,29 @@
     if (vars.yearFrom) decl.push('$yearFrom: FuzzyDateInt');
     if (vars.yearTo) decl.push('$yearTo: FuzzyDateInt');
     args.push('averageScore_greater: $score');
-    vars.score = p.underrated ? 74 : 60;
+    vars.score = p.underrated ? 74 : (p.softTags.length || p.leftovers.length ? 55 : 60);
     return {
       query: 'query(' + decl.join(', ') + '){ Page(page: $page, perPage: $perPage) { pageInfo { total } media(' + args.join(', ') + ') { ' + FIELDS + ' } } }',
       variables: vars,
     };
+  }
+
+  // one request that pulls a broad candidate pool (popular + well rated) so a
+  // free-form sentence can be matched against synopses and tags locally.
+  function buildPoolQueries() {
+    const blk = 'media(type: ANIME, isAdult: false, sort: $sort) { ' + FIELDS + ' }';
+    return {
+      query: 'query{ pop1: Page(page: 1, perPage: 50) { media(type: ANIME, isAdult: false, sort: [POPULARITY_DESC]) { ' + FIELDS + ' } } ' +
+        'pop2: Page(page: 2, perPage: 50) { media(type: ANIME, isAdult: false, sort: [POPULARITY_DESC]) { ' + FIELDS + ' } } ' +
+        'top1: Page(page: 1, perPage: 50) { media(type: ANIME, isAdult: false, sort: [SCORE_DESC]) { ' + FIELDS + ' } } ' +
+        'top2: Page(page: 2, perPage: 50) { media(type: ANIME, isAdult: false, sort: [SCORE_DESC]) { ' + FIELDS + ' } } }',
+      variables: {},
+    };
+  }
+  function poolList(data) {
+    if (!data) return [];
+    function g(k) { return (data[k] && data[k].media) || []; }
+    return g('pop1').concat(g('pop2'), g('top1'), g('top2'));
   }
 
   function buildLikeSearch(title) {
@@ -289,6 +412,90 @@
       .trim();
   }
 
+  // --- free-text matching: score a title by how much of the user's leftover
+  // words show up in its name, tags, genres and synopsis.
+  function stem(t) {
+    t = String(t || '').toLowerCase();
+    if (t.length > 4 && /ies$/.test(t)) return t.slice(0, -3) + 'y';
+    if (t.length > 4 && /(es|s)$/.test(t) && !/ss$/.test(t)) return t.slice(0, -1);
+    if (t.length > 5 && /ing$/.test(t)) return t.slice(0, -3);
+    if (t.length > 5 && /ed$/.test(t)) return t.slice(0, -2);
+    return t;
+  }
+  function wordsOf(s) { return normTitle(s).split(' ').filter(Boolean); }
+  function wordHit(parts, tok) {
+    for (let i = 0; i < parts.length; i++) {
+      const w = parts[i];
+      if (w === tok) return true;
+      if (tok.length >= 4 && w.length >= 4) {
+        if (w.indexOf(tok) === 0 || tok.indexOf(w) === 0) return true;
+        if (Math.abs(w.length - tok.length) <= 1 && lev(w, tok) <= 1) return true;
+      }
+    }
+    return false;
+  }
+  // small synonym net for common descriptive words, so "kids" can match
+  // "children"/"boy" and "trapped" can match "captive" in a synopsis.
+  const SYNONYMS = {
+    kid: ['child', 'children', 'boy', 'girl', 'teen', 'student', 'young'],
+    kids: ['child', 'children', 'boy', 'girl', 'teen', 'student', 'young'],
+    trapped: ['captive', 'stuck', 'prison', 'confined', 'imprison', 'lock', 'cannot leave'],
+    trap: ['captive', 'stuck', 'prison', 'confined'],
+    murder: ['kill', 'killed', 'serial killer', 'death', 'corpse'],
+    murders: ['murder', 'kill', 'serial killer'],
+    solve: ['investigate', 'uncover', 'mystery', 'deduce'],
+    solves: ['investigate', 'uncover', 'deduce'],
+    impossible: ['supernatural', 'genius', 'gifted'],
+    fight: ['battle', 'duel', 'combat', 'war'],
+    fights: ['battle', 'duel', 'combat'],
+    op: ['strong', 'powerful', 'overpowered'],
+    strong: ['powerful', 'overpowered', 'invincible'],
+    friends: ['friendship', 'companion', 'nakama'],
+    family: ['sister', 'brother', 'parent', 'mother', 'father', 'daughter', 'son'],
+    pirate: ['crew', 'ship', 'sailor'],
+    pirates: ['crew', 'ship', 'sailor'],
+    robot: ['mecha', 'android', 'machine'],
+    robots: ['mecha', 'android', 'machine'],
+    magic: ['sorcery', 'spell', 'mage', 'witch'],
+    school: ['student', 'classroom', 'academy'],
+    revenge: ['avenge', 'vendetta'],
+    sad: ['cry', 'tears', 'tragic', 'sorrow'],
+    funny: ['comedy', 'laugh', 'joke', 'gag'],
+  };
+
+  function textScore(p, m) {
+    if (!p.leftovers || !p.leftovers.length) return 0;
+    const titles = [m.title && m.title.english, m.title && m.title.romaji].filter(Boolean).join(' ');
+    const titleParts = wordsOf(titles).map(stem);
+    const tags = (m.tags || []).map(function (t) { return t.name; });
+    const tagParts = wordsOf(tags.join(' ')).map(stem);
+    const genreParts = wordsOf((m.genres || []).join(' ')).map(stem);
+    const descParts = wordsOf(cleanDescription(m.description)).map(stem);
+    function weight(tok) {
+      if (wordHit(titleParts, tok)) return 7;
+      if (wordHit(tagParts, tok)) return 5;
+      if (wordHit(genreParts, tok)) return 4;
+      if (wordHit(descParts, tok)) return 2.5;
+      return 0;
+    }
+    let total = 0;
+    for (let i = 0; i < p.leftovers.length; i++) {
+      const raw = p.leftovers[i];
+      const tok = stem(raw);
+      if (tok.length < 3) continue;
+      let best = weight(tok);
+      if (!best) {
+        const syns = SYNONYMS[raw] || SYNONYMS[tok] || [];
+        for (let j = 0; j < syns.length; j++) {
+          const h = weight(stem(syns[j]));
+          if (h) { best = Math.max(best, h * 0.7); break; }
+        }
+      }
+      total += best;
+    }
+    return Math.min(total, 45);
+  }
+
   function passesEp(p, m) {
     const ep = m.episodes || 0;
     if (p.maxEp && ep && ep > p.maxEp) return false;
@@ -299,12 +506,22 @@
   function scoreOf(p, m, rnd) {
     const tags = (m.tags || []).map(function (t) { return t.name; });
     let s = (m.averageScore || 65);
+    const freeText = !!(p.leftovers && p.leftovers.length);
+    if (freeText) s = s * 0.35 + 26;
     // nudge toward things people actually know, unless they asked for hidden gems
     const pop = m.popularity || 0;
     if (!p.underrated) s += Math.min(8, Math.log10(pop + 10) * 1.6);
     (m.genres || []).forEach(function (g) { if (p.genres.indexOf(g) !== -1) s += 6; });
     (m.tags || []).forEach(function (t) { if (p.tags.indexOf(t.name) !== -1 && !t.isMediaSpoiler) s += 8; });
     p.softTags.forEach(function (t) { if (tags.indexOf(t) !== -1) s += 5; });
+    // when the broad pool is mixed in, a title that ignores what was asked for
+    // must not outrank one that actually fits it just because its score is higher
+    if (p.genres.length && !(m.genres || []).some(function (g) { return p.genres.indexOf(g) !== -1; })) s -= 22;
+    if (p.tags.length && !(m.tags || []).some(function (t) { return p.tags.indexOf(t.name) !== -1; })) s -= 22;
+    if (p.format && m.format !== p.format) s -= 20;
+    if (p.yearFrom && m.seasonYear && m.seasonYear < p.yearFrom) s -= 20;
+    if (p.yearTo && m.seasonYear && m.seasonYear > p.yearTo) s -= 20;
+    if (freeText) s += textScore(p, m) * 2.2;
     if (p.popular) s += Math.min(10, Math.log10(pop + 10) * 2);
     if (p.underrated) {
       if (pop > 15000 && pop < 300000) s += 9; else if (pop >= 300000) s -= 4;
@@ -340,10 +557,17 @@
     (m.genres || []).forEach(function (g) { if (p.genres.indexOf(g) !== -1 && bits.indexOf(g.toLowerCase()) === -1) bits.push(g.toLowerCase()); });
     const tags = (m.tags || []).map(function (t) { return t.name; });
     p.tags.concat(p.softTags).forEach(function (t) { if (tags.indexOf(t) !== -1 && bits.indexOf(t.toLowerCase()) === -1) bits.push(t.toLowerCase()); });
+    if (p.leftovers && p.leftovers.length) {
+      const hay = wordsOf([m.title && m.title.english, m.title && m.title.romaji, tags.join(' '), (m.genres || []).join(' '), cleanDescription(m.description)].filter(Boolean).join(' '));
+      p.leftovers.forEach(function (w) {
+        if (bits.length >= 3) return;
+        if (wordHit(hay, stem(w)) && bits.indexOf(w.toLowerCase()) === -1) bits.push(w.toLowerCase());
+      });
+    }
     return bits.slice(0, 3);
   }
 
-  const api = { parseQuery: parseQuery, hasFilters: hasFilters, buildPageQuery: buildPageQuery, buildLikeSearch: buildLikeSearch, buildTitleSearch: buildTitleSearch, buildPopularTitles: buildPopularTitles, popularList: popularList, buildRecsQuery: buildRecsQuery, rankMedia: rankMedia, cleanDescription: cleanDescription, whyText: whyText, FIELDS: FIELDS, normTitle: normTitle, lev: lev, titleSim: titleSim, fallbackTerms: fallbackTerms, bestTitleMatch: bestTitleMatch };
+  const api = { parseQuery: parseQuery, hasFilters: hasFilters, buildPageQuery: buildPageQuery, buildLikeSearch: buildLikeSearch, buildTitleSearch: buildTitleSearch, buildPopularTitles: buildPopularTitles, popularList: popularList, buildPoolQueries: buildPoolQueries, poolList: poolList, buildRecsQuery: buildRecsQuery, rankMedia: rankMedia, cleanDescription: cleanDescription, whyText: whyText, textScore: textScore, FIELDS: FIELDS, normTitle: normTitle, lev: lev, titleSim: titleSim, fallbackTerms: fallbackTerms, bestTitleMatch: bestTitleMatch };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.AnimeLogic = api;
 })(typeof window !== 'undefined' ? window : globalThis);
