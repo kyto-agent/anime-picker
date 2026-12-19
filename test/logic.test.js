@@ -104,6 +104,19 @@ ok('fuzzy title matching', () => {
   assert.strictEqual(L.bestTitleMatch('zzzz qqqq', [{ id: 1, title: { english: 'Attack on Titan' } }]), null);
 });
 
+ok('"i want like shincahn" reads as a like-title, typos included', () => {
+  assert.strictEqual(L.parseQuery('i want like shincahn').like, 'shincahn');
+  assert.strictEqual(L.parseQuery('i want something like frieren').like, 'frieren');
+  assert.strictEqual(L.parseQuery('anime like one piece').like, 'one piece');
+  assert.strictEqual(L.parseQuery('recommend me anime like death note').like, 'death note');
+  assert.strictEqual(L.parseQuery('i like funny anime').like, null);
+  assert.strictEqual(L.parseQuery('shincahn').like, 'shincahn');
+  assert.strictEqual(L.titleSim('shincahn', 'Crayon Shin-chan') > 0.8, true);
+  assert.strictEqual(L.titleSim('shinchan', 'Crayon Shin-chan') > 0.8, true);
+  const g = L.commonTitleMatch('shincahn', 0.8);
+  assert(g && g.title === 'Crayon Shin-chan');
+});
+
 ok('reads free-form sentences', () => {
   const p = L.parseQuery('anime about a girl who becomes a demon slayer');
   assert.strictEqual(p.like, null);

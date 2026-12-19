@@ -288,8 +288,11 @@
   // exact anilist search first; if that misses (usually a typo like "titian"),
   // try shorter pieces of the title and pick the closest real title ourselves.
   async function findLikedTitle(term) {
+    // "shinchan" / "demonslayer": a known one-word name, search the real title
+    const alias = L.commonTitleMatch(term, 0.99);
+    const direct = alias ? alias.title : term;
     let found = null;
-    try { found = await gql(L.buildLikeSearch(term)); } catch (e) { found = null; }
+    try { found = await gql(L.buildLikeSearch(direct)); } catch (e) { found = null; }
     if (found && found.Media && found.Media.id) return { media: found.Media, corrected: false };
     let best = null;
     const terms = L.fallbackTerms(term).slice(0, 5);
@@ -300,6 +303,16 @@
       const m = L.bestTitleMatch(term, list);
       if (m && (!best || m.score > best.score)) best = m;
       if (best && best.score >= 0.9) break;
+    }
+    // a typo'd name anilist cannot find at all ("shincahn"): if it is close to a
+    // well-known title, search anilist for that title instead
+    if (!best || best.score < 0.8) {
+      const guess = L.commonTitleMatch(term, 0.8);
+      if (guess) {
+        let g = null;
+        try { g = await gql(L.buildLikeSearch(guess.title)); } catch (e) { g = null; }
+        if (g && g.Media && g.Media.id) return { media: g.Media, corrected: true };
+      }
     }
     // still nothing (a one-word typo like "frierin"): spell-check against the popular pile
     if (!best || best.score < 0.8) {

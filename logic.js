@@ -142,12 +142,13 @@
       popular: false, underrated: false, surprise: false, like: null, labels: [],
       leftovers: [],
     };
-    // "like frieren" / "something like frieren" / "similar to ..." goes down a separate path.
-    // "i like funny anime" is a mood, not a title, so plain "like" only counts at the start.
+    // "like frieren" / "something like frieren" / "i want something like frieren"
+    // all go down a separate path. "i like funny anime" is a mood, not a title, so
+    // a bare "like" after "i" does not count.
     const liked = raw.match(/\b(?:similar to|same vibe as|in the vein of|reminds? me of)\s+(.{2,60})$/i)
-      || raw.match(/^\s*(?:something |anime |shows? |suggestions? |anything )?like\s+(.{2,60})$/i);
+      || raw.match(/^\s*(?:i\s+(?:really\s+)?(?:want|wanna|would\s+like|need|feel\s+like)\s+(?:(?:to\s+)?watch\s+)?|(?:can\s+you\s+|could\s+you\s+|pls\s+|please\s+)?(?:suggest|recommend|find|give|show)(?:\s+me)?\s+)?(?:something\s+|some\s+|anime\s+|shows?\s+|stuff\s+|anything\s+|suggestions?\s+)?like\s+(.{2,60})$/i);
     if (liked) {
-      p.like = liked[1].replace(/[?.!]+$/, '').trim();
+      p.like = (liked[1] || liked[2] || '').replace(/[?.!]+$/, '').trim();
       p.labels.push('similar to ' + p.like);
     }
     if (/\b(surprise me|random|anything|whatever|you pick|idk|dont know|don t know|no idea)\b/.test(text)) {
@@ -224,6 +225,16 @@
     // recognise. we keep it and match it against titles, synopsis and tags later.
     const left = used.split(' ').filter(function (t) { return t.length >= 3 && !STOP[t] && !/^\d+$/.test(t); });
     p.leftovers = p.like ? [] : uniq(left);
+    // "shincahn" or "i want attack on titian" without the word "like": if what's
+    // left over is a near miss for a well-known title, treat it as "like X".
+    if (!p.like && p.leftovers.length && p.leftovers.length <= 3) {
+      const guess = commonTitleMatch(p.leftovers.join(' '), 0.85);
+      if (guess) {
+        p.like = p.leftovers.join(' ');
+        p.leftovers = [];
+        p.labels.push('similar to ' + p.like);
+      }
+    }
 
     p.genres = uniq(p.genres);
     p.softTags = uniq(p.softTags).filter(function (t) { return p.tags.indexOf(t) === -1; });
@@ -321,14 +332,18 @@
     if (a === b) return 0;
     if (!a.length) return b.length;
     if (!b.length) return a.length;
-    let prev = [];
+    let prev2 = null, prev = [];
     for (let j = 0; j <= b.length; j++) prev[j] = j;
     for (let i = 1; i <= a.length; i++) {
       const cur = [i];
       for (let j = 1; j <= b.length; j++) {
         cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        // swapped neighbours are one typo, not two ("shincahn" -> "shinchan")
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+          cur[j] = Math.min(cur[j], prev2[j - 2] + 1);
+        }
       }
-      prev = cur;
+      prev2 = prev; prev = cur;
     }
     return prev[b.length];
   }
@@ -338,12 +353,74 @@
     if (q === c) return 1;
     let s = 1 - lev(q, c) / Math.max(q.length, c.length);
     if (c.indexOf(q) === 0) s = Math.max(s, 0.9);
+    // read it without the spaces too, so "shinchan" and "crayonshinchan" line up
+    const qj = q.replace(/ /g, ''), cj = c.replace(/ /g, '');
+    if (qj !== q || cj !== c) s = Math.max(s, 1 - lev(qj, cj) / Math.max(qj.length, cj.length));
     // a single-word ask ("frierin") can match one word inside a longer title
-    // ("Sousou no Frieren", "Frieren: Beyond Journey's End")
+    // ("Sousou no Frieren", "Frieren: Beyond Journey's End"), or two words run
+    // together ("Shin-chan" -> "shinchan")
     if (q.indexOf(' ') === -1) {
-      c.split(' ').forEach(function (w) { if (w.length >= 3) s = Math.max(s, 1 - lev(q, w) / Math.max(q.length, w.length)); });
+      const w = c.split(' ');
+      w.forEach(function (x) { if (x.length >= 3) s = Math.max(s, 1 - lev(q, x) / Math.max(q.length, x.length)); });
+      for (let i = 0; i + 1 < w.length; i++) {
+        const pair = w[i] + w[i + 1];
+        if (pair.length >= 4) s = Math.max(s, 1 - lev(q, pair) / Math.max(q.length, pair.length));
+      }
     }
     return s;
+  }
+  // one-word names people actually type for famous shows ("shinchan", "demonslayer").
+  // a spelling net for when anilist's own search comes back with nothing.
+  const COMMON_ALIASES = [
+    ['shinchan', 'Crayon Shin-chan'], ['doraemon', 'Doraemon'], ['gintama', 'Gintama'],
+    ['onepiece', 'One Piece'], ['naruto', 'Naruto'], ['bleach', 'Bleach'],
+    ['fairytail', 'Fairy Tail'], ['demonslayer', 'Demon Slayer: Kimetsu no Yaiba'],
+    ['kimetsunoyaiba', 'Demon Slayer: Kimetsu no Yaiba'], ['jujutsukaisen', 'Jujutsu Kaisen'],
+    ['attackontitan', 'Attack on Titan'], ['shingekinokyojin', 'Attack on Titan'],
+    ['hunterxhunter', 'Hunter x Hunter'], ['deathnote', 'Death Note'], ['dragonball', 'Dragon Ball'],
+    ['detectiveconan', 'Detective Conan'], ['conan', 'Detective Conan'], ['pokemon', 'Pokemon'],
+    ['digimon', 'Digimon Adventure'], ['spyfamily', 'Spy x Family'], ['chainsawman', 'Chainsaw Man'],
+    ['onepunchman', 'One Punch Man'], ['mobpsycho', 'Mob Psycho 100'], ['sololeveling', 'Solo Leveling'],
+    ['haikyuu', 'Haikyuu!!'], ['kuroko', "Kuroko's Basketball"], ['slamdunk', 'Slam Dunk'],
+    ['sailormoon', 'Bishoujo Senshi Sailor Moon'], ['steinsgate', 'Steins;Gate'],
+    ['codegeass', 'Code Geass: Hangyaku no Lelouch'], ['fmab', 'Fullmetal Alchemist: Brotherhood'],
+    ['konosuba', 'KonoSuba'], ['rezero', 'Re:Zero kara Hajimeru Isekai Seikatsu'],
+    ['tokyoghoul', 'Tokyo Ghoul'], ['blackclover', 'Black Clover'], ['drstone', 'Dr. Stone'],
+    ['mha', 'Boku no Hero Academia'], ['myheroacademia', 'Boku no Hero Academia'],
+    ['inuyasha', 'InuYasha'], ['ranma', 'Ranma 1/2'], ['yuyuhakusho', 'Yuu Yuu Hakusho'],
+    ['rurounikenshin', 'Rurouni Kenshin'], ['samuraichamploo', 'Samurai Champloo'],
+    ['cowboybebop', 'Cowboy Bebop'], ['evangelion', 'Neon Genesis Evangelion'],
+    ['neongenesisevangelion', 'Neon Genesis Evangelion'], ['frieren', 'Sousou no Frieren'],
+    ['berserk', 'Berserk'], ['monster', 'Monster'], ['jojo', 'JoJo no Kimyou na Bouken'],
+    ['gundam', 'Kidou Senshi Gundam'], ['yourname', 'Kimi no Na wa.'],
+    ['spiritedaway', 'Sen to Chihiro no Kamikakushi'], ['totoro', 'Tonari no Totoro'],
+    ['princessmononoke', 'Mononoke Hime'], ['howlsmovingcastle', 'Howl no Ugoku Shiro'],
+    ['suzumiya', 'Suzumiya Haruhi no Yuuutsu'], ['clannad', 'CLANNAD'],
+    ['anohana', 'Ano Hi Mita Hana no Namae wo Bokutachi wa Mada Shiranai.'],
+    ['violetevergarden', 'Violet Evergarden'], ['madeinabyss', 'Made in Abyss'],
+    ['erased', 'Boku dake ga Inai Machi'], ['noragami', 'Noragami'], ['fruitsbasket', 'Fruits Basket'],
+    ['kaguya', 'Kaguya-sama wa Kokurasetai'], ['horimiya', 'Horimiya'], ['toradora', 'Toradora!'],
+    ['yourlieinapril', 'Shigatsu wa Kimi no Uso'], ['silentvoice', 'Koe no Katachi'],
+    ['akame', 'Akame ga Kill!'], ['parasyte', 'Kiseijuu: Sei no Kakuritsu'],
+    ['tokyorevengers', 'Tokyo Revengers'], ['bluelock', 'Blue Lock'],
+    ['sao', 'Sword Art Online'], ['swordartonline', 'Sword Art Online'],
+    ['aot', 'Attack on Titan'], ['jjk', 'Jujutsu Kaisen'], ['hxh', 'Hunter x Hunter'],
+    ['opm', 'One Punch Man'], ['kny', 'Demon Slayer: Kimetsu no Yaiba'],
+  ];
+  function commonTitleMatch(query, minScore) {
+    minScore = minScore == null ? 0.8 : minScore;
+    const q = normTitle(query).replace(/ /g, '');
+    if (!q) return null;
+    let best = null;
+    for (let i = 0; i < COMMON_ALIASES.length; i++) {
+      const k = COMMON_ALIASES[i][0];
+      let s;
+      if (q === k) s = 1;
+      else if (k.length <= 3 || q.length <= 3) s = 0;
+      else s = 1 - lev(q, k) / Math.max(q.length, k.length);
+      if (s >= minScore && (!best || s > best.score)) best = { title: COMMON_ALIASES[i][1], score: s };
+    }
+    return best;
   }
   function fallbackTerms(title) {
     const words = normTitle(title).split(' ').filter(Boolean);
@@ -670,7 +747,7 @@
     return { type: 'search' };
   }
 
-  const api = { parseQuery: parseQuery, hasFilters: hasFilters, buildPageQuery: buildPageQuery, buildLikeSearch: buildLikeSearch, buildTitleSearch: buildTitleSearch, buildPopularTitles: buildPopularTitles, popularList: popularList, buildPoolQueries: buildPoolQueries, poolList: poolList, buildRecsQuery: buildRecsQuery, buildCharactersQuery: buildCharactersQuery, buildTrendingQuery: buildTrendingQuery, rankMedia: rankMedia, cleanDescription: cleanDescription, whyText: whyText, textScore: textScore, parseIntent: parseIntent, refineOf: refineOf, streamingLinks: streamingLinks, FIELDS: FIELDS, normTitle: normTitle, lev: lev, titleSim: titleSim, fallbackTerms: fallbackTerms, bestTitleMatch: bestTitleMatch };
+  const api = { parseQuery: parseQuery, hasFilters: hasFilters, buildPageQuery: buildPageQuery, buildLikeSearch: buildLikeSearch, buildTitleSearch: buildTitleSearch, buildPopularTitles: buildPopularTitles, popularList: popularList, buildPoolQueries: buildPoolQueries, poolList: poolList, buildRecsQuery: buildRecsQuery, buildCharactersQuery: buildCharactersQuery, buildTrendingQuery: buildTrendingQuery, rankMedia: rankMedia, cleanDescription: cleanDescription, whyText: whyText, textScore: textScore, parseIntent: parseIntent, refineOf: refineOf, streamingLinks: streamingLinks, FIELDS: FIELDS, normTitle: normTitle, lev: lev, titleSim: titleSim, fallbackTerms: fallbackTerms, bestTitleMatch: bestTitleMatch, commonTitleMatch: commonTitleMatch };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.AnimeLogic = api;
 })(typeof window !== 'undefined' ? window : globalThis);
