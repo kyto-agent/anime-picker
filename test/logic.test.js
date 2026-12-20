@@ -144,13 +144,36 @@ ok('mochi can talk about a named show', () => {
   assert(take.includes('1992 TV show'));
   assert(take.includes('Shin-Ei Animation'));
   assert(take.includes('78/100'));
-  assert(take.includes('story: A five-year-old'));
-  assert(take.includes('cast: Shinnosuke Nohara and Misae Nohara'));
+  assert(take.includes('A five-year-old'));
+  assert(take.includes('Shinnosuke Nohara and Misae Nohara'));
   assert(!take.includes('ecchi'), take);
   assert(take.includes('👇'));
   const q = L.buildMediaInfoQuery(966);
-  assert(q.query.includes('characters(perPage: 8)'));
+  assert(q.query.includes('characters(perPage: 10)'));
   assert.strictEqual(q.variables.id, 966);
+});
+
+ok('character names are not turned into genre tags', () => {
+  // "draken" used to be spell-checked into the "Dragons" tag
+  assert.deepStrictEqual(L.parseQuery('draken').tags, []);
+  assert.deepStrictEqual(L.parseQuery('dracken').tags, []);
+  assert.strictEqual(L.parseQuery('dracken').like, null);
+  const ch = {
+    id: 145345,
+    name: { full: 'Ken Ryuuguji', alternative: ['Draken (ドラケン)', 'Kenny'] },
+    description: "Draken is [Mikey's](https://anilist.co/character/145341) best friend. He is tall.",
+    favourites: 6992,
+  };
+  assert.deepStrictEqual(L.altNames(ch), ['Draken', 'Kenny']);
+  assert(L.spellingVariants('dracken').includes('draken'));
+  const hit = L.bestCharMatch('dracken', [ch]);
+  assert(hit && hit.score >= 0.8);
+  const take = L.mochiCharTake(ch, { title: { english: 'Tokyo Revengers' } }, { typed: 'dracken', fromContext: true });
+  assert(take.includes('you mean Draken'), take);
+  assert(take.includes('Tokyo Revengers'), take);
+  assert(take.includes("Mikey's best friend"), take);
+  assert(take.includes('7k'), take);
+  assert(!take.includes('](http'), take);
 });
 
 ok('reads free-form sentences', () => {

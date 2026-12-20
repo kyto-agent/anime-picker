@@ -53,6 +53,7 @@
     shownList: [],     // picks shown in this topic, in order
     detailFor: null,   // the pick "it" refers to
     byId: {},          // id -> media, for the more info buttons
+    chars: {},         // media id -> cast [{ id, name, role, alt, fav }]
     busy: false,
   };
 
@@ -332,6 +333,85 @@
     return best ? { media: best.media, corrected: true } : null;
   }
 
+  function castList(media) {
+    const edges = (((media || {}).characters || {}).edges) || [];
+    return edges.map(function (e) {
+      const n = e.node || {};
+      return {
+        id: n.id,
+        name: (n.name && n.name.full) || '',
+        role: e.role,
+        alt: (n.name && n.name.alternative) || [],
+        fav: n.favourites || 0,
+      };
+    }).filter(function (c) { return c.name; });
+  }
+
+  async function ensureChars(media) {
+    if (!media || !media.id) return [];
+    if (S.chars[media.id]) return S.chars[media.id];
+    let list = [];
+    try {
+      const info = await gql(L.buildMediaInfoQuery(media.id));
+      if (info && info.Media) list = castList(info.Media);
+    } catch (e) { list = []; }
+    S.chars[media.id] = list;
+    return list;
+  }
+
+  // "dracken" while we were talking Tokyo Revengers -> Draken, a character in it.
+  // checks the show we are on first, then anilist's character search with a
+  // spelling fix for the typo.
+  async function findCharacter(term) {
+    const t = String(term || '').trim();
+    if (!t) return null;
+    const ctxShows = [];
+    if (S.liked && S.liked.id) ctxShows.push(S.liked);
+    for (let i = S.shownList.length - 1; i >= 0 && ctxShows.length < 2; i--) {
+      const m = S.shownList[i];
+      if (m && m.id && ctxShows.every(function (x) { return x.id !== m.id; })) ctxShows.push(m);
+    }
+    for (let i = 0; i < ctxShows.length; i++) {
+      const list = await ensureChars(ctxShows[i]);
+      const hit = L.bestCharMatch(t, list, 0.8);
+      if (hit) {
+        // the cast list only has names; pull the full character record so mochi
+        // can actually say who they are
+        let full = null;
+        if (hit.char.id) {
+          try { const d = await gql(L.buildCharById(hit.char.id)); full = d && d.Character; } catch (e) { full = null; }
+        }
+        return { ch: full || hit.char, show: ctxShows[i], score: hit.score, matchedOn: hit.matchedOn, fromContext: true, corrected: hit.score < 0.99 };
+      }
+    }
+    const variants = t.indexOf(' ') === -1 ? L.spellingVariants(t).slice(0, 4) : [t];
+    for (let i = 0; i < variants.length; i++) {
+      let d = null;
+      try { d = await gql(L.buildCharSearch(variants[i])); } catch (e) { d = null; }
+      const ch = d && d.Character;
+      if (!ch || !ch.id) continue;
+      const hit = L.bestCharMatch(t, [ch], 0.72) || (i === 0 ? L.bestCharMatch(variants[i], [ch], 1) : null);
+      if (!hit) continue;
+      const shows = L.charShows(ch);
+      const top = shows.filter(function (s) { return s.main; })[0] || shows[0] || null;
+      return { ch: ch, show: top ? top.media : null, fromContext: false, corrected: i > 0 };
+    }
+    return null;
+  }
+
+  function charReply(hit, typed) {
+    const show = hit.show || null;
+    if (show && show.id) S.byId[show.id] = show;
+    if (show && show.id && (!S.liked || S.liked.id !== show.id)) {
+      S.liked = show; S.mode = 'like'; S.likeNodes = []; S.poolAll = [];
+      S.p = L.parseQuery('like ' + titleOf(show));
+    }
+    const take = L.mochiCharTake(hit.ch, show, { typed: typed, corrected: !!hit.corrected, fromContext: !!hit.fromContext, wantRecs: !!show });
+    addBot(take, show ? [show] : null, S.p);
+    const st = show ? titleOf(show) : '';
+    setChips(st ? ['more like ' + st, 'tell me about ' + st, 'spill the tea ☕'] : PICK_CHIPS);
+  }
+
   function applyPatch(p0, patch) {
     const p = JSON.parse(JSON.stringify(p0));
     function add(arr, vals) { (vals || []).forEach(function (v) { if (arr.indexOf(v) === -1) arr.push(v); }); }
@@ -374,9 +454,25 @@
       let ack;
       let ackCards = null;
 
+      // a bare name ("dracken", "draken is cool", "who is draken") may be a
+      // character, not a show or a mood. check that before anything else.
+      const bareName = (!p.like && !L.hasFilters(p) && !p.surprise && !p.format && !p.yearFrom && !p.yearTo && p.leftovers.length > 0 && p.leftovers.length <= 3)
+        ? p.leftovers.join(' ') : null;
+      let charTerm = null;
+      if (bareName) charTerm = bareName;
+      else if (p.like && forceLike && !L.commonTitleMatch(p.like, 0.99)) charTerm = p.like;
+      if (charTerm) {
+        const chHit = await findCharacter(charTerm);
+        if (chHit) { drop(typing); charReply(chHit, charTerm); return; }
+      }
+
       if (p.like) {
         const hit = await findLikedTitle(p.like);
         if (!hit) {
+          if (!forceLike) {
+            const chHit = await findCharacter(p.like);
+            if (chHit) { drop(typing); charReply(chHit, p.like); return; }
+          }
           drop(typing);
           addBot('hmm, i hopped around anilist and could not find an anime called "' + p.like + '" 😕 try the english or romaji name, or just describe the vibe to me.');
           setChips(START_CHIPS);
@@ -388,9 +484,8 @@
           const info = await gql(L.buildMediaInfoQuery(liked.id));
           if (info && info.Media) {
             liked = info.Media;
-            const edges = ((liked.characters || {}).edges) || [];
-            chars = edges.map(function (e) { return { name: e.node && e.node.name && e.node.name.full, role: e.role }; })
-              .filter(function (c) { return c.name; });
+            chars = castList(info.Media);
+            S.chars[liked.id] = chars;
           }
         } catch (e) { /* go on with the short record we already have */ }
         const recs = await gql(L.buildRecsQuery(liked.id));
@@ -683,7 +778,7 @@
     if (S.busy) return;
     chatEl.innerHTML = '';
     S.mode = null; S.p = null; S.poolAll = []; S.likeNodes = []; S.liked = null;
-    S.ranked = []; newTopic(); S.byId = {};
+    S.ranked = []; newTopic(); S.byId = {}; S.chars = {};
     greet();
     try { box.focus(); } catch (e) {}
   }

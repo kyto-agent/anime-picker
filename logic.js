@@ -223,6 +223,7 @@
     if (!p.like) {
       let tokens = used.split(' ').filter(function (t) { return t.length >= 4; });
       const fuzz = [];
+      const eatenToks = {};
       for (let i = 0; i < tokens.length; i++) {
         const t = tokens[i];
         if (STOP[t]) continue;
@@ -231,15 +232,18 @@
           const k = all[j].k;
           if (k.indexOf(' ') !== -1) continue;
           if (Math.abs(k.length - t.length) > 1) continue;
+          // near misses have to start with the same letter, and only long words
+          // get two typos of room. "draken" is a character's name, not "dragon".
+          if (k[0] !== t[0]) continue;
           const d = lev(t, k);
-          if (d < bestD && d <= (k.length >= 6 ? 2 : 1)) { bestD = d; bestKey = all[j]; }
+          if (d < bestD && d <= (k.length >= 8 ? 2 : 1)) { bestD = d; bestKey = all[j]; }
         }
-        if (bestKey) fuzz.push(bestKey);
+        if (bestKey) { fuzz.push(bestKey); eatenToks[t] = 1; }
       }
       if (fuzz.length) {
         const seen = {};
         fuzz.forEach(function (w) { if (!seen[w.k]) { seen[w.k] = 1; apply(w); } });
-        used = tokens.filter(function (t) { return !STOP[t] && !fuzz.some(function (w) { return lev(t, w.k) <= 1; }); }).join(' ');
+        used = tokens.filter(function (t) { return !STOP[t] && !eatenToks[t]; }).join(' ');
       }
     }
 
@@ -518,6 +522,7 @@
   function cleanDescription(desc) {
     if (!desc) return '';
     return String(desc)
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
       .replace(/<br\s*\/?>/gi, ' ')
       .replace(/<[^>]+>/g, '')
       .replace(/\(Source:[^)]*\)/gi, '')
@@ -773,7 +778,22 @@
   // one show, with its cast, so mochi can actually talk about it
   function buildMediaInfoQuery(id) {
     return {
-      query: 'query($id: Int!){ Media(id: $id, type: ANIME) { ' + FIELDS + ' characters(perPage: 8) { edges { role node { name { full } } } } } }',
+      query: 'query($id: Int!){ Media(id: $id, type: ANIME) { ' + FIELDS + ' characters(perPage: 10) { edges { role node { id name { full native alternative } favourites } } } } }',
+      variables: { id: id },
+    };
+  }
+
+  // a character lookup by name ("draken", "luffy", "levi")
+  function buildCharSearch(name) {
+    return {
+      query: 'query($search: String){ Character(search: $search) { id name { full native alternative } description favourites media(perPage: 8) { edges { characterRole node { id title { romaji english } popularity } } } } }',
+      variables: { search: name },
+    };
+  }
+  // full record for one character (the cast list only carries the name)
+  function buildCharById(id) {
+    return {
+      query: 'query($id: Int){ Character(id: $id) { id name { full native alternative } description favourites media(perPage: 8) { edges { characterRole node { id title { romaji english } popularity } } } } }',
       variables: { id: id },
     };
   }
@@ -808,7 +828,7 @@
     const bits = [];
     if (m.seasonYear) bits.push('a ' + m.seasonYear + ' ' + fmt);
     else bits.push('a ' + fmt);
-    if (studio) bits.push('from ' + studio);
+    if (studio) bits[0] += ' from ' + studio;
     if (m.status === 'RELEASING') bits.push(m.episodes ? 'still airing, ' + m.episodes + ' eps so far' : 'still airing');
     else if (m.format === 'MOVIE' && m.duration) bits.push(m.duration + ' min long');
     else if (m.episodes) bits.push(m.episodes + (m.episodes === 1 ? ' episode' : ' episodes'));
@@ -834,18 +854,26 @@
     if (desc) {
       let first = (desc.match(/^[^.!?]+[.!?]/) || [desc])[0].trim();
       if (first.length > 175) first = first.slice(0, 172).replace(/\s+\S*$/, '') + '…';
-      lines.push('story: ' + first);
+      const storyLead = ['so basically, ', 'the gist: ', 'it goes like this: ', 'okay so, '];
+      lines.push(storyLead[seed % storyLead.length] + first);
     }
 
-    // 4. the cast, main roles first
+    // 4. the cast, main roles first, with the names people actually call them
     if (chars && chars.length) {
-      const mains = chars.filter(function (c) { return c.role === 'MAIN'; }).map(function (c) { return c.name; });
-      const rest = chars.filter(function (c) { return c.role !== 'MAIN'; }).map(function (c) { return c.name; });
+      function withNick(c) {
+        const nm = c.name;
+        const alt = (c.alt || []).map(function (a) { return String(a || '').replace(/\([^)]*\)/g, '').trim(); })
+          .filter(function (a) { return a && a.length >= 2 && a.length <= 18 && /[a-z]/i.test(a) && titleSim(a, nm) < 0.99; })[0];
+        return alt ? nm + ' (' + alt + ')' : nm;
+      }
+      const mains = chars.filter(function (c) { return c.role === 'MAIN'; }).map(withNick);
+      const rest = chars.filter(function (c) { return c.role !== 'MAIN'; }).map(withNick);
       const names = [];
       mains.concat(rest).forEach(function (n) { if (n && names.indexOf(n) === -1 && names.length < 4) names.push(n); });
       if (names.length) {
         const cast = names.length === 1 ? names[0] : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
-        lines.push('cast: ' + cast + '.');
+        const castLead = ['who you meet: ', 'the cast: ', 'characters: ', 'and the people there: '];
+        lines.push(castLead[seed % castLead.length] + cast + '.');
       }
     }
 
@@ -853,6 +881,121 @@
     if (opts.wantRecs) {
       lines.push(seed % 2 ? 'want something in that same universe? i got a pick 👇' : 'okay, so if you liked that vibe, try this one 👇');
     }
+    return lines.join('\n');
+  }
+
+  // --- characters: "dracken" after Tokyo Revengers is Draken, not a dragon show
+  function altNames(c) {
+    const raw = (c && (c.alt || (c.name && c.name.alternative) || c.alternative)) || [];
+    return raw.map(function (a) { return String(a || '').replace(/\([^)]*\)/g, '').trim(); })
+      .filter(function (a) { return a && a.length >= 2 && /[a-z]/i.test(a); });
+  }
+  function charNames(c) {
+    const n = (c && c.name) || {};
+    const full = typeof n === 'string' ? n : (n.full || '');
+    const list = [full];
+    if (typeof n === 'object' && n.native) list.push(n.native);
+    altNames(c).forEach(function (a) { list.push(a); });
+    String(full).split(' ').forEach(function (w) { if (w.length >= 3) list.push(w); });
+    return list.filter(Boolean);
+  }
+  function bestCharMatch(term, chars, minScore) {
+    minScore = minScore == null ? 0.8 : minScore;
+    let best = null;
+    (chars || []).forEach(function (c) {
+      charNames(c).forEach(function (nm) {
+        const s = titleSim(term, nm);
+        if (s >= minScore && (!best || s > best.score)) best = { char: c, score: s, matchedOn: nm };
+      });
+    });
+    return best;
+  }
+  // "dracken" -> ["dracken", "draken", ...]: common spelling slips, so a typo'd
+  // character name still gets found by anilist's character search
+  function spellingVariants(term) {
+    const base = String(term || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const out = [];
+    function add(s) { s = String(s || '').trim(); if (s && out.indexOf(s) === -1) out.push(s); }
+    add(base);
+    if (!base) return out;
+    add(base.replace(/ck/g, 'k'));
+    add(base.replace(/([a-z])\1+/g, '$1'));
+    add(base.replace(/ph/g, 'f'));
+    add(base.replace(/c(?=[eiy])/g, 's'));
+    if (base.length >= 5 && base.length <= 12 && base.indexOf(' ') === -1) {
+      for (let i = 0; i < base.length; i++) add(base.slice(0, i) + base.slice(i + 1));
+    }
+    return out.slice(0, 12);
+  }
+  function charShows(ch) {
+    const edges = (ch && ch.media && ch.media.edges) || [];
+    const seen = {};
+    const out = [];
+    edges.forEach(function (e) {
+      const m = e && e.node;
+      if (!m || !m.id || seen[m.id]) return;
+      seen[m.id] = 1;
+      out.push({ media: m, main: e.characterRole === 'MAIN' });
+    });
+    out.sort(function (a, b) { return (b.main ? 1 : 0) - (a.main ? 1 : 0) || ((b.media.popularity || 0) - (a.media.popularity || 0)); });
+    return out;
+  }
+  function firstSentences(text, maxLen) {
+    const d = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!d) return '';
+    maxLen = maxLen || 220;
+    if (d.length <= maxLen) return d;
+    const cut = d.slice(0, maxLen + 40);
+    const ends = [];
+    const re = /[.!?](?=\s|$)/g;
+    let m;
+    while ((m = re.exec(cut))) { if (m.index + 1 <= maxLen) ends.push(m.index + 1); }
+    if (ends.length) return d.slice(0, ends[ends.length - 1]).trim();
+    let s = d.slice(0, maxLen);
+    const sp = s.lastIndexOf(' ');
+    if (sp > maxLen * 0.6) s = s.slice(0, sp);
+    return s.replace(/[,;:]$/, '').trim() + '…';
+  }
+  // mochi when the name is a character: "dracken" -> Draken from Tokyo Revengers
+  function mochiCharTake(ch, show, opts) {
+    opts = opts || {};
+    const n = (ch && ch.name) || {};
+    const full = (typeof n === 'string' ? n : (n.full || '')) || 'that one';
+    const alts = altNames(ch);
+    const nick = alts.filter(function (a) { return a.length <= 18 && a.split(' ').length <= 2; })[0] || '';
+    const typed = String(opts.typed || '').trim();
+    const tObj = (show && show.title) || {};
+    const showTitle = tObj.english || tObj.romaji || '';
+    const from = showTitle ? (opts.fromContext ? ' in ' + showTitle : ' from ' + showTitle) : '';
+    const seed = Math.abs(full.length * 3 + typed.length);
+    const lines = [];
+    const hitsTyped = typed && alts.concat([full]).some(function (a) { return titleSim(typed, a) > 0.99; });
+    if (typed && !hitsTyped) {
+      lines.push('"' + typed + '"? ohh, you mean ' + (nick || full) + '! 🍡');
+    } else if (typed && opts.corrected && titleSim(typed, full) < 0.99) {
+      lines.push('"' + typed + '"? ohh, you mean ' + (nick || full) + '! 🍡');
+    } else {
+      const hasNick = nick && titleSim(nick, full) < 0.99;
+      const hellos = [
+        hasNick ? full + ', better known as ' + nick + from + ' 🍡' : full + from + ' 🍡',
+        'ohh ' + (nick || full) + from + '! i know that one 🍵',
+        (nick || full) + '!' + from + ' i have sat down for tea with that one 🍵',
+      ];
+      lines.push(hellos[seed % hellos.length]);
+    }
+    const desc = cleanDescription(ch.description || '');
+    if (desc) {
+      const gist = firstSentences(desc, 230);
+      if (gist) lines.push(gist);
+    }
+    if (ch.favourites && ch.favourites >= 500) {
+      const fav = ch.favourites >= 1000 ? (Math.round(ch.favourites / 100) / 10) + 'k' : String(ch.favourites);
+      lines.push('and yeah, people love them: about ' + fav + ' anilist users have them as a favourite 🍵');
+    }
+    if (showTitle && lines[0].indexOf(showTitle) === -1) {
+      lines.push('that\'s ' + showTitle + ' territory, one of the worlds i hop through a lot 🗾');
+    }
+    if (opts.wantRecs && showTitle) lines.push('want something that hits like ' + showTitle + '? say "more like ' + showTitle + '" 👇');
     return lines.join('\n');
   }
 
@@ -867,7 +1010,7 @@
     return lf.join(' ');
   }
 
-  const api = { parseQuery: parseQuery, hasFilters: hasFilters, buildPageQuery: buildPageQuery, buildLikeSearch: buildLikeSearch, buildTitleSearch: buildTitleSearch, buildPopularTitles: buildPopularTitles, popularList: popularList, buildPoolQueries: buildPoolQueries, poolList: poolList, buildRecsQuery: buildRecsQuery, buildCharactersQuery: buildCharactersQuery, buildTrendingQuery: buildTrendingQuery, buildMediaInfoQuery: buildMediaInfoQuery, mochiTake: mochiTake, namedSubject: namedSubject, rankMedia: rankMedia, cleanDescription: cleanDescription, whyText: whyText, textScore: textScore, parseIntent: parseIntent, refineOf: refineOf, streamingLinks: streamingLinks, FIELDS: FIELDS, normTitle: normTitle, lev: lev, titleSim: titleSim, fallbackTerms: fallbackTerms, bestTitleMatch: bestTitleMatch, commonTitleMatch: commonTitleMatch };
+  const api = { parseQuery: parseQuery, hasFilters: hasFilters, buildPageQuery: buildPageQuery, buildLikeSearch: buildLikeSearch, buildTitleSearch: buildTitleSearch, buildPopularTitles: buildPopularTitles, popularList: popularList, buildPoolQueries: buildPoolQueries, poolList: poolList, buildRecsQuery: buildRecsQuery, buildCharactersQuery: buildCharactersQuery, buildTrendingQuery: buildTrendingQuery, buildMediaInfoQuery: buildMediaInfoQuery, buildCharSearch: buildCharSearch, buildCharById: buildCharById, mochiTake: mochiTake, mochiCharTake: mochiCharTake, namedSubject: namedSubject, altNames: altNames, bestCharMatch: bestCharMatch, spellingVariants: spellingVariants, charShows: charShows, firstSentences: firstSentences, rankMedia: rankMedia, cleanDescription: cleanDescription, whyText: whyText, textScore: textScore, parseIntent: parseIntent, refineOf: refineOf, streamingLinks: streamingLinks, FIELDS: FIELDS, normTitle: normTitle, lev: lev, titleSim: titleSim, fallbackTerms: fallbackTerms, bestTitleMatch: bestTitleMatch, commonTitleMatch: commonTitleMatch };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.AnimeLogic = api;
 })(typeof window !== 'undefined' ? window : globalThis);
