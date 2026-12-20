@@ -13,7 +13,7 @@
   const chipsEl = document.getElementById('chips');
   const freshBtn = document.getElementById('freshBtn');
 
-  const START_CHIPS = ['spill the tea ☕', 'short funny romance', 'anime about a girl who becomes a demon slayer', 'like frieren'];
+  const START_CHIPS = ['spill the tea ☕', 'tell me about shinchan', 'short funny romance', 'anime about a girl who becomes a demon slayer', 'like frieren'];
   const PICK_CHIPS = ['another one', 'spill the tea ☕', 'why that one', 'funnier'];
   const MOCHI_SVG = '<svg viewBox="0 0 140 180" aria-hidden="true">' +
     '<ellipse cx="70" cy="170" rx="30" ry="6" fill="rgba(0,0,0,0.28)"/>' +
@@ -33,6 +33,13 @@
     '<path class="m-spark m-spark2" d="M22 48 l1.8 3.8 4 0.5 -3 2.7 0.9 4 -3.7 -2.1 -3.7 2.1 0.9 -4 -3 -2.7 4 -0.5 z" fill="#ffd166"/>' +
     '</svg>';
   const MOOD_EMOJI = ['✨', '😌', '👀', '🍿', '🌙', '🔥', '🫶', '🎐'];
+  const LIKE_REVEALS = [
+    'if you liked that, this hits the same spot 👇',
+    'same energy, different world: this one 👇',
+    'if that one was your thing, try this 👇',
+    'this one scratches the same itch 👇',
+  ];
+  function pickOne(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 
   const S = {
     mode: null,        // 'search' | 'like'
@@ -346,33 +353,46 @@
 
   function ackLine(p, text) {
     if (p.like) return 'ohh, ' + p.like + ', solid taste 👌';
-    if (p.surprise) return 'say less 🎲';
-    if (p.leftovers.length) return 'okay okay, let me actually read that 🔎';
+    if (p.surprise) return pickOne(['say less 🎲', 'ooh a blind hop, i love those 🎲', 'closed my eyes, picking a world now 🎲']);
+    if (p.leftovers.length) return pickOne(['okay okay, let me actually read that 🔎', 'hmm, let me dig through the synopses for that one 🔎', 'ooh a story ask, i love those 🔎']);
     if (p.labels.length) {
       const emoji = MOOD_EMOJI[Math.abs(text.length + p.labels.join('').length) % MOOD_EMOJI.length];
-      return 'ooh, ' + p.labels.slice(0, 3).join(' + ') + ' ' + emoji;
+      const lab = p.labels.slice(0, 3).join(' + ');
+      return pickOne(['ooh, ' + lab + ' ' + emoji, lab + '? i know just where to look ' + emoji, 'say less, ' + lab + ' it is ' + emoji, 'ahh ' + lab + ', a fine mood ' + emoji]);
     }
-    return 'alright, let me think ✨';
+    return pickOne(['alright, let me think ✨', 'hmm let me feel out the vibe ✨', 'okay, hopping around the worlds for this one ✨']);
   }
 
-  async function doSearch(text) {
+  async function doSearch(text, forceLike) {
     const p = L.parseQuery(text);
+    if (forceLike) { p.like = forceLike; p.leftovers = []; p.labels = ['similar to ' + forceLike]; }
     newTopic();
     const typing = addTyping();
     try {
       let pick = null;
       let reveal = 'start with this one 👇';
       let ack;
+      let ackCards = null;
 
       if (p.like) {
         const hit = await findLikedTitle(p.like);
         if (!hit) {
           drop(typing);
-          addBot('hmm, i could not find an anime called "' + p.like + '" 😕 try the english or romaji name, or just describe the vibe.');
+          addBot('hmm, i hopped around anilist and could not find an anime called "' + p.like + '" 😕 try the english or romaji name, or just describe the vibe to me.');
           setChips(START_CHIPS);
           return;
         }
-        const liked = hit.media;
+        let liked = hit.media;
+        let chars = [];
+        try {
+          const info = await gql(L.buildMediaInfoQuery(liked.id));
+          if (info && info.Media) {
+            liked = info.Media;
+            const edges = ((liked.characters || {}).edges) || [];
+            chars = edges.map(function (e) { return { name: e.node && e.node.name && e.node.name.full, role: e.role }; })
+              .filter(function (c) { return c.name; });
+          }
+        } catch (e) { /* go on with the short record we already have */ }
         const recs = await gql(L.buildRecsQuery(liked.id));
         const nodes = ((recs.Media && recs.Media.recommendations && recs.Media.recommendations.nodes) || [])
           .filter(function (n) { return n.mediaRecommendation && n.mediaRecommendation.id !== liked.id && !n.mediaRecommendation.isAdult; })
@@ -381,14 +401,17 @@
         S.ranked = L.rankMedia(p, nodes, Math.random);
         pick = nextPick();
         drop(typing);
+        // mochi actually talks about the show: facts, story, cast
+        const take = L.mochiTake(liked, chars, { typed: p.like, corrected: hit.corrected, wantRecs: !!pick });
         if (!pick) {
+          addBot(take, [liked], S.p);
           addBot('anilist has no close recommendations for ' + titleOf(liked) + ' 😕 want to describe a mood instead?');
           setChips(START_CHIPS);
           return;
         }
-        const fix = hit.corrected ? ' (took "' + p.like + '" as ' + titleOf(liked) + ')' : '';
-        ack = 'ohh, ' + titleOf(liked) + fix + ', solid taste 👌';
-        reveal = 'if you liked that, this hits the same spot 👇';
+        ack = take;
+        ackCards = [liked];
+        reveal = pickOne(LIKE_REVEALS);
       } else {
         const filtersOn = L.hasFilters(p);
         const freeText = p.leftovers.length > 0;
@@ -424,16 +447,21 @@
           setChips(START_CHIPS);
           return;
         }
-        if (freeText) reveal = 'reading "' + p.leftovers.slice(0, 3).join(' ') + '" against the synopses, and this one jumped out 👇';
-        else if (p.surprise && !filtersOn) reveal = 'closed my eyes and grabbed one 🎲';
-        else if (!filtersOn) reveal = 'did not catch a specific mood, so here is a crowd favourite 👇';
+        const words = p.leftovers.slice(0, 3).join(' ');
+        if (freeText) reveal = pickOne([
+          'i read "' + words + '" against every synopsis i know, and this one jumped out 👇',
+          'went through the synopses for "' + words + '" and this one is basically waving at you 👇',
+          'matching "' + words + '" against everything i have seen, this one popped 👇',
+        ]);
+        else if (p.surprise && !filtersOn) reveal = pickOne(['closed my eyes and grabbed one 🎲', 'fished one out of the pile for you 🎲']);
+        else if (!filtersOn) reveal = pickOne(['did not catch a specific mood, so here is a crowd favourite 👇', 'no mood caught, so i grabbed a beloved one 👇']);
         else if (p.genres.length > 1 && !(pick.genres || []).every(function (g) { return p.genres.indexOf(g) !== -1; })) {
           reveal = 'loosened the ask a little to find a good one, start here 👇';
-        }
+        } else if (Math.random() < 0.5) reveal = pickOne(['start with this one 👇', 'this one fits like a glove 👇', 'ooh, i would point you here first 👇']);
       }
 
       // talk first, then the pick: a short reaction bubble, a beat, then the card
-      addBot(ack);
+      addBot(ack, ackCards, S.p);
       if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         await sleep(550);
         const t2 = addTyping();
@@ -512,7 +540,8 @@
   function showDetailBubble(m) {
     if (!m) { addBot('which one? say "tell me about 2" or tap "more info" on a card 🔎'); return; }
     S.detailFor = m;
-    addDetail(m, 'all about ' + titleOf(m) + ' 📖');
+    const t = titleOf(m);
+    addDetail(m, pickOne(['all about ' + t + ' 📖', 'okay, here is the full tea on ' + t + ' ☕', 'everything i know about ' + t + ' 🍡']));
   }
 
   async function doSimilar(m) {
@@ -611,7 +640,7 @@
     }
     if (intent.type === 'thanks') { addBot('anytime 😌 say "another one" or throw me a new mood whenever.'); setChips(PICK_CHIPS); return; }
     if (intent.type === 'help') {
-      addBot('i am mochi, a spirit who hops anime worlds 🍡 i bring back gossip ("spill the tea ☕") and picks from anilist. say a mood ("something cozy and short"), a scene ("anime about a girl who becomes a demon slayer") or a show you liked ("like frieren"). then follow up with "another one", "why that one", "shorter", "funnier" or "more like that".');
+      addBot('i am mochi, a spirit who hops anime worlds 🍡 i bring back gossip ("spill the tea ☕") and picks from anilist. say a mood ("something cozy and short"), a scene ("anime about a girl who becomes a demon slayer") or a show you liked ("like frieren"). or just name a show ("what\'s shinchan about") and i\'ll tell you its story, cast and vibe. then follow up with "another one", "why that one", "shorter", "funnier" or "more like that".');
       setChips(START_CHIPS);
       return;
     }
@@ -619,8 +648,13 @@
     if (intent.type === 'more') { doAnother(); return; }
     if (intent.type === 'reject') { rejectLast(intent.index); return; }
     if (intent.type === 'refine') { await doRefine(intent); return; }
-    if (intent.type === 'detail') { showDetailBubble(refFor(intent.index)); return; }
-    if (intent.type === 'similar') { await doSimilar(refFor(intent.index)); return; }
+    if (intent.type === 'detail' || intent.type === 'similar') {
+      // "tell me about shinchan", "more like cowboy bebop": a named show wins
+      const subj = L.namedSubject(text);
+      if (subj) { await doSearch(text, subj); return; }
+      if (intent.type === 'detail') { showDetailBubble(refFor(intent.index)); return; }
+      await doSimilar(refFor(intent.index)); return;
+    }
     await doSearch(text);
   }
 

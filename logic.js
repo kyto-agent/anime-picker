@@ -155,7 +155,29 @@
       p.surprise = true;
       p.labels.push('surprise pick');
     }
+    // a known show name sitting inside a short ask ("tell me about cowboy bebop",
+    // "is death note good"): title words like "cowboy" must not be eaten as tags.
+    let namedGram = null;
+    if (!p.like) {
+      const wraw = normTitle(raw).split(' ').filter(Boolean);
+      if (wraw.length <= 7) {
+        for (let n = 3; n >= 2 && !namedGram; n--) {
+          for (let i = 0; i + n <= wraw.length; i++) {
+            const gram = wraw.slice(i, i + n).join(' ');
+            if (gram.replace(/ /g, '') === 'yourname' && normTitle(raw) !== gram) continue;
+            if (commonTitleMatch(gram, 0.99)) { namedGram = gram; break; }
+          }
+        }
+      }
+      if (namedGram) {
+        p.like = namedGram;
+        p.labels.push('similar to ' + namedGram);
+      }
+    }
     let used = text;
+    if (namedGram) {
+      used = used.replace(new RegExp(' ' + namedGram.split(' ').join('[\\s-]+') + ' '), ' ');
+    }
     function eat(phrase) {
       const needle = phrase.replace(/-/g, ' ');
       const hay = used.replace(/-/g, ' ');
@@ -258,6 +280,7 @@
     duration
     format
     seasonYear
+    status
     averageScore
     popularity
     siteUrl
@@ -747,7 +770,104 @@
     return { type: 'search' };
   }
 
-  const api = { parseQuery: parseQuery, hasFilters: hasFilters, buildPageQuery: buildPageQuery, buildLikeSearch: buildLikeSearch, buildTitleSearch: buildTitleSearch, buildPopularTitles: buildPopularTitles, popularList: popularList, buildPoolQueries: buildPoolQueries, poolList: poolList, buildRecsQuery: buildRecsQuery, buildCharactersQuery: buildCharactersQuery, buildTrendingQuery: buildTrendingQuery, rankMedia: rankMedia, cleanDescription: cleanDescription, whyText: whyText, textScore: textScore, parseIntent: parseIntent, refineOf: refineOf, streamingLinks: streamingLinks, FIELDS: FIELDS, normTitle: normTitle, lev: lev, titleSim: titleSim, fallbackTerms: fallbackTerms, bestTitleMatch: bestTitleMatch, commonTitleMatch: commonTitleMatch };
+  // one show, with its cast, so mochi can actually talk about it
+  function buildMediaInfoQuery(id) {
+    return {
+      query: 'query($id: Int!){ Media(id: $id, type: ANIME) { ' + FIELDS + ' characters(perPage: 8) { edges { role node { name { full } } } } } }',
+      variables: { id: id },
+    };
+  }
+
+  // mochi talking about a show: what it is, the vibe, the story, the cast.
+  // m = anilist media, chars = [{ name, role }], opts = { typed, corrected, wantRecs }
+  function mochiTake(m, chars, opts) {
+    opts = opts || {};
+    const t = m.title || {};
+    const title = t.english || t.romaji || t.native || 'that one';
+    const typed = String(opts.typed || '').trim();
+    const fmtMap = { TV: 'TV show', TV_SHORT: 'short TV show', MOVIE: 'movie', OVA: 'OVA', ONA: 'web series', SPECIAL: 'special', MUSIC: 'music video' };
+    const fmt = fmtMap[m.format] || 'anime';
+    const studio = m.studios && m.studios.nodes && m.studios.nodes[0] && m.studios.nodes[0].name;
+    const seed = Math.abs(title.length + (typed.length * 7));
+    const lines = [];
+
+    // 1. hello, the show
+    if (opts.corrected && typed) {
+      lines.push('"' + typed + '"? ohh, you mean ' + title + '! 🍡');
+    } else {
+      const hellos = [
+        'ooh ' + title + '! 🍡 i know that world',
+        'ahh ' + title + ', yes! 🍵 i have hopped through there',
+        'ohh ' + title + '! good pick',
+        title + ', right! 🍡 i know that one',
+      ];
+      lines.push(hellos[seed % hellos.length]);
+    }
+
+    // 2. the facts: year, format, studio, length
+    const bits = [];
+    if (m.seasonYear) bits.push('a ' + m.seasonYear + ' ' + fmt);
+    else bits.push('a ' + fmt);
+    if (studio) bits.push('from ' + studio);
+    if (m.status === 'RELEASING') bits.push(m.episodes ? 'still airing, ' + m.episodes + ' eps so far' : 'still airing');
+    else if (m.format === 'MOVIE' && m.duration) bits.push(m.duration + ' min long');
+    else if (m.episodes) bits.push(m.episodes + (m.episodes === 1 ? ' episode' : ' episodes'));
+    const safeGenres = (m.genres || []).filter(function (g) { return !/^(ecchi|hentai)$/i.test(g); });
+    const genres = (safeGenres.length ? safeGenres : (m.genres || [])).slice(0, 3).map(function (g) { return g.toLowerCase(); });
+    const topTags = (m.tags || []).filter(function (x) { return !x.isMediaSpoiler; })
+      .sort(function (a, b) { return (b.rank || 0) - (a.rank || 0); })
+      .map(function (x) { return x.name; })
+      .filter(function (x) { return genres.indexOf(x.toLowerCase()) === -1; })
+      .slice(0, 2)
+      .map(function (x) { return x.toLowerCase(); });
+    let fact = bits.join(', ');
+    if (genres.length) fact += ', and the vibe is ' + genres.join(' + ') + (topTags.length ? ' (heavy on ' + topTags.join(' + ') + ')' : '');
+    else if (topTags.length) fact += ', mostly ' + topTags.join(' + ');
+    if (m.averageScore) {
+      const pop = m.popularity ? (m.popularity >= 1000 ? Math.round(m.popularity / 1000) + 'k fans' : m.popularity + ' fans') : '';
+      fact += '. anilist has it at ' + m.averageScore + '/100' + (pop ? ' across ' + pop : '');
+    }
+    lines.push(fact + '.');
+
+    // 3. the story: first sentence of the synopsis
+    const desc = cleanDescription(m.description);
+    if (desc) {
+      let first = (desc.match(/^[^.!?]+[.!?]/) || [desc])[0].trim();
+      if (first.length > 175) first = first.slice(0, 172).replace(/\s+\S*$/, '') + '…';
+      lines.push('story: ' + first);
+    }
+
+    // 4. the cast, main roles first
+    if (chars && chars.length) {
+      const mains = chars.filter(function (c) { return c.role === 'MAIN'; }).map(function (c) { return c.name; });
+      const rest = chars.filter(function (c) { return c.role !== 'MAIN'; }).map(function (c) { return c.name; });
+      const names = [];
+      mains.concat(rest).forEach(function (n) { if (n && names.indexOf(n) === -1 && names.length < 4) names.push(n); });
+      if (names.length) {
+        const cast = names.length === 1 ? names[0] : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+        lines.push('cast: ' + cast + '.');
+      }
+    }
+
+    // 5. mochi, still being mochi
+    if (opts.wantRecs) {
+      lines.push(seed % 2 ? 'want something in that same universe? i got a pick 👇' : 'okay, so if you liked that vibe, try this one 👇');
+    }
+    return lines.join('\n');
+  }
+
+  // "tell me about shinchan", "what's frieren about", "more like cowboy bebop":
+  // pull the show's name out of a sentence so mochi can talk about it.
+  const GENERIC_SUBJECT = { info: 1, details: 1, detail: 1, plot: 1, story: 1, synopsis: 1, why: 1, review: 1, episodes: 1, episode: 1, watch: 1, stream: 1, streaming: 1, good: 1, worth: 1, studio: 1, cast: 1, characters: 1, character: 1, ending: 1, season: 1, seasons: 1, last: 1, first: 1, top: 1, second: 1, third: 1, more: 1, about: 1, it: 1, that: 1, this: 1, one: 1, pick: 1, result: 1, option: 1, anime: 1, show: 1, series: 1, movie: 1, film: 1, similar: 1, like: 1, them: 1, those: 1, ones: 1 };
+  function namedSubject(input) {
+    const q = parseQuery(input);
+    if (q.like) return q.like;
+    const lf = (q.leftovers || []).filter(function (w) { return w.length >= 3 && !GENERIC_SUBJECT[w] && !/^\d+$/.test(w); });
+    if (!lf.length || lf.length > 3) return null;
+    return lf.join(' ');
+  }
+
+  const api = { parseQuery: parseQuery, hasFilters: hasFilters, buildPageQuery: buildPageQuery, buildLikeSearch: buildLikeSearch, buildTitleSearch: buildTitleSearch, buildPopularTitles: buildPopularTitles, popularList: popularList, buildPoolQueries: buildPoolQueries, poolList: poolList, buildRecsQuery: buildRecsQuery, buildCharactersQuery: buildCharactersQuery, buildTrendingQuery: buildTrendingQuery, buildMediaInfoQuery: buildMediaInfoQuery, mochiTake: mochiTake, namedSubject: namedSubject, rankMedia: rankMedia, cleanDescription: cleanDescription, whyText: whyText, textScore: textScore, parseIntent: parseIntent, refineOf: refineOf, streamingLinks: streamingLinks, FIELDS: FIELDS, normTitle: normTitle, lev: lev, titleSim: titleSim, fallbackTerms: fallbackTerms, bestTitleMatch: bestTitleMatch, commonTitleMatch: commonTitleMatch };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.AnimeLogic = api;
 })(typeof window !== 'undefined' ? window : globalThis);

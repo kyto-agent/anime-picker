@@ -117,6 +117,42 @@ ok('"i want like shincahn" reads as a like-title, typos included', () => {
   assert(g && g.title === 'Crayon Shin-chan');
 });
 
+ok('mochi can talk about a named show', () => {
+  // "tell me about X" / "what's X about" / "more like X" pick the show out
+  assert.strictEqual(L.namedSubject('tell me about shinchan'), 'shinchan');
+  assert.strictEqual(L.namedSubject("what's cowboy bebop about"), 'cowboy bebop');
+  assert.strictEqual(L.namedSubject('more like frieren'), 'frieren');
+  assert.strictEqual(L.namedSubject('how many episodes is frieren'), 'frieren');
+  assert.strictEqual(L.namedSubject('more like that'), null);
+  assert.strictEqual(L.namedSubject('more like 2'), null);
+  assert.strictEqual(L.namedSubject('tell me about it'), null);
+  assert.strictEqual(L.namedSubject('tell me about the cast'), null);
+  // title words are not eaten as mood tags
+  const p = L.parseQuery('tell me about cowboy bebop');
+  assert.strictEqual(p.like, 'cowboy bebop');
+  assert.deepStrictEqual(p.tags, []);
+  // the take mentions facts, story and cast
+  const m = {
+    title: { english: 'Shin Chan', romaji: 'Crayon Shin-chan' }, format: 'TV', seasonYear: 1992,
+    status: 'RELEASING', averageScore: 78, popularity: 20650, genres: ['Comedy', 'Ecchi', 'Slice of Life'],
+    tags: [{ name: 'Slapstick', rank: 80, isMediaSpoiler: false }],
+    studios: { nodes: [{ name: 'Shin-Ei Animation' }] },
+    description: 'A five-year-old named Shin gets into trouble. More text here.',
+  };
+  const chars = [{ name: 'Shinnosuke Nohara', role: 'MAIN' }, { name: 'Misae Nohara', role: 'MAIN' }];
+  const take = L.mochiTake(m, chars, { typed: 'shinvhan', corrected: true, wantRecs: true });
+  assert(take.includes('1992 TV show'));
+  assert(take.includes('Shin-Ei Animation'));
+  assert(take.includes('78/100'));
+  assert(take.includes('story: A five-year-old'));
+  assert(take.includes('cast: Shinnosuke Nohara and Misae Nohara'));
+  assert(!take.includes('ecchi'), take);
+  assert(take.includes('👇'));
+  const q = L.buildMediaInfoQuery(966);
+  assert(q.query.includes('characters(perPage: 8)'));
+  assert.strictEqual(q.variables.id, 966);
+});
+
 ok('reads free-form sentences', () => {
   const p = L.parseQuery('anime about a girl who becomes a demon slayer');
   assert.strictEqual(p.like, null);
